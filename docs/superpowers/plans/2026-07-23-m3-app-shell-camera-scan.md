@@ -347,7 +347,7 @@ git commit -m "M3 sub-project 1 Task 2: camera capture module + corner-bracket o
 ### Task 3: File-upload fallback
 
 **Files:**
-- Create: `app/src/upload.js`, `app/src/upload.test.js`
+- Create: `app/src/upload.js`
 
 **Interfaces:**
 - Produces: `fileToImageData(file, canvasFactory) -> Promise<{data, width, height}>`
