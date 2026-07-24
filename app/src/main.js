@@ -47,7 +47,12 @@ function hideStatus() {
 }
 
 async function handleImageData(imageData, sourceBitmap) {
+  // capture-btn and upload-label are siblings of camera-view (not children
+  // of it, per the bounded-card redesign), so hiding camera-view alone
+  // leaves them visible and clickable after a scan -- hide both explicitly.
   cameraView.style.display = 'none';
+  captureBtn.style.display = 'none';
+  uploadLabel.style.display = 'none';
   resultsEl.style.display = 'none';
   showStatus('Detecting tiles...');
   try {
