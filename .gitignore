@@ -6,6 +6,7 @@ eval/sessions/
 eval/scan-log.json
 docs/
 eval/corpus_photos/
+eval/handscan_captures/
 .venv/
 train/data/
 __pycache__/

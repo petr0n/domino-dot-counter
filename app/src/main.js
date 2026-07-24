@@ -59,7 +59,7 @@ async function handleImageData(imageData, sourceBitmap) {
     const results = await scanWithProgress(imageData, canvasFactory, showStatus);
     hideStatus();
     resultsEl.style.display = 'block';
-    renderResults(resultsEl, sourceBitmap, results);
+    renderResults(resultsEl, sourceBitmap, imageData, results);
   } catch (err) {
     hideStatus();
     resultsEl.style.display = 'block';
