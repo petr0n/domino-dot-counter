@@ -32,15 +32,3 @@ export function captureFrame(videoEl, canvasFactory) {
   ctx.drawImage(videoEl, 0, 0, w, h);
   return ctx.getImageData(0, 0, w, h);
 }
-
-// Pure function: capture button position (56px circle, centered
-// horizontally, 14px above the bottom edge), matching the approved
-// mockup. Factored out from rendering so it's unit-testable.
-export function computeCaptureButtonRect(viewportW, viewportH) {
-  const size = 56, marginBottom = 14;
-  return {
-    w: size, h: size,
-    x: (viewportW - size) / 2,
-    y: viewportH - marginBottom - size,
-  };
-}

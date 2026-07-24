@@ -69,7 +69,12 @@ async function handleImageData(imageData, sourceBitmap) {
 
 async function main() {
   showStatus('Loading models...');
-  await initScanner();
+  try {
+    await initScanner();
+  } catch (err) {
+    showStatus(`Failed to load scanner models: ${err.message}`);
+    return;
+  }
   hideStatus();
 
   const stream = await startCamera(video);
