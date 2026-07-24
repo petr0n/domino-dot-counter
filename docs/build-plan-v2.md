@@ -657,6 +657,14 @@ not confirmed, not pursued further here (out of scope for M3's app-shell
 work). Net: 0.97 remains genuinely not met on real, representative data —
 just not for the reason first written down.
 
+Also not a free fix: re-scoring the full corpus at `--pip-detector-conf`
+0.80/0.75/0.70 (instead of 0.85) recovers this one tile but drops aggregate
+per-half accuracy to 0.953/0.948/0.941 — lower thresholds let in spurious
+pip boxes on *other* tiles that cost more than this one miss gains,
+confirming the existing threshold-sweep note above (0.85 chosen with
+margin below a precision cliff, not at the raw peak) still holds on the
+larger corpus.
+
 **Accuracy math — why review is load-bearing, not optional.** Exact-tile ≈
 (per-half)². At 0.97/half → ~0.94/tile. For a 7-tile hand, P(all correct) ≈
 0.94⁷ ≈ **0.65**. So even a strong model gets a full hand perfectly only ~2 of 3
