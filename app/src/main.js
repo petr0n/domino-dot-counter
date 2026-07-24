@@ -14,6 +14,7 @@ function canvasFactory(w, h) {
 
 const app = document.querySelector('#app');
 app.innerHTML = `
+  <div class="session-counter" id="session-counter">Session: 0 pips across 0 photos</div>
   <div class="camera-view" id="camera-view">
     <video autoplay playsinline muted></video>
     <div class="inner-guide"></div>
@@ -37,6 +38,14 @@ const uploadLabel = document.querySelector('#upload-label');
 const uploadInput = document.querySelector('#upload-input');
 const resultsEl = document.querySelector('#results');
 const statusEl = document.querySelector('#status');
+const sessionCounterEl = document.querySelector('#session-counter');
+
+// Reassigned each time setupCamera() runs (initial load and every "New
+// Scan") -- captureBtn's click listener is only attached once, so it
+// needs this in outer scope to always see the current stream.
+let stream = null;
+let sessionPips = 0;
+let sessionPhotos = 0;
 
 function showStatus(message) {
   statusEl.textContent = message;
@@ -46,10 +55,35 @@ function hideStatus() {
   statusEl.style.display = 'none';
 }
 
+function updateSessionCounter(addedPips) {
+  sessionPips += addedPips;
+  sessionPhotos += 1;
+  sessionCounterEl.textContent =
+    `Session: ${sessionPips} pip${sessionPips === 1 ? '' : 's'} across ${sessionPhotos} photo${sessionPhotos === 1 ? '' : 's'}`;
+}
+
+async function setupCamera() {
+  stream = await startCamera(video);
+  if (!stream) {
+    uploadLabel.style.display = 'block';
+    captureBtn.style.display = 'none';
+  } else {
+    uploadLabel.style.display = 'none';
+    captureBtn.style.display = 'block';
+  }
+}
+
+// Back to the capture flow for another photo in the same session --
+// camera-btn/upload-label are siblings of camera-view (bounded-card
+// redesign), toggled together same as handleImageData does on the way in.
+async function resetToCamera() {
+  cameraView.style.display = 'block';
+  resultsEl.style.display = 'none';
+  resultsEl.innerHTML = '';
+  await setupCamera();
+}
+
 async function handleImageData(imageData, sourceBitmap) {
-  // capture-btn and upload-label are siblings of camera-view (not children
-  // of it, per the bounded-card redesign), so hiding camera-view alone
-  // leaves them visible and clickable after a scan -- hide both explicitly.
   cameraView.style.display = 'none';
   captureBtn.style.display = 'none';
   uploadLabel.style.display = 'none';
@@ -59,7 +93,10 @@ async function handleImageData(imageData, sourceBitmap) {
     const results = await scanWithProgress(imageData, canvasFactory, showStatus);
     hideStatus();
     resultsEl.style.display = 'block';
-    renderResults(resultsEl, sourceBitmap, imageData, results);
+    renderResults(resultsEl, sourceBitmap, imageData, results, {
+      onSubmitted: updateSessionCounter,
+      onNewScan: resetToCamera,
+    });
   } catch (err) {
     hideStatus();
     resultsEl.style.display = 'block';
@@ -77,11 +114,7 @@ async function main() {
   }
   hideStatus();
 
-  const stream = await startCamera(video);
-  if (!stream) {
-    uploadLabel.style.display = 'block';
-    captureBtn.style.display = 'none';
-  }
+  await setupCamera();
 
   captureBtn.addEventListener('click', async () => {
     const imageData = captureFrame(video, canvasFactory);

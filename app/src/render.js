@@ -1,9 +1,11 @@
 // app/src/render.js
-// Hand-scan testing review UI: the captured photo, then one editable card
-// per detection (cropped thumbnail + first/second inputs + confidence
-// flag), a running total, and a Submit button that exports the photo +
-// corrected values as a JSON matching the eval-corpus schema (tagged
-// captureCondition: "handScan") for the hand-scan-accuracy segment.
+// Hand-scan testing review UI: the captured photo, then a horizontally
+// wrapping grid of editable cards (cropped thumbnail + first/second
+// inputs + confidence flag), a running per-photo total, and a Submit
+// button that exports the photo + corrected values as a JSON matching the
+// eval-corpus schema (tagged captureCondition: "handScan") for the
+// hand-scan-accuracy segment. After a successful submit, offers New Scan
+// (back to camera, session counter keeps accumulating) or Reload Page.
 
 import { computeRectifyTransform, warpPerspective, RECT_W, RECT_H } from '../../scanner/geometry.js';
 
@@ -56,8 +58,11 @@ function buildExportPayload(sourceImageData, results, corrections, photoDataUrl)
 // container: a DOM element to render into. sourceImageData: the raw
 // ImageData scanImage() was run on (needed to rectify tile crops).
 // imageBitmap: the same photo for the top-of-page preview. results:
-// scanImage()'s output array.
-export function renderResults(container, imageBitmap, sourceImageData, results) {
+// scanImage()'s output array. callbacks.onSubmitted(totalPips) fires
+// after a successful save; callbacks.onNewScan() fires when the user
+// chooses to capture another photo in the same session.
+export function renderResults(container, imageBitmap, sourceImageData, results, callbacks = {}) {
+  const { onSubmitted, onNewScan } = callbacks;
   container.innerHTML = '';
 
   const preview = document.createElement('canvas');
@@ -75,10 +80,18 @@ export function renderResults(container, imageBitmap, sourceImageData, results) 
   totalEl.className = 'review-total';
   container.appendChild(totalEl);
 
+  const actionsEl = document.createElement('div');
+  actionsEl.className = 'review-actions';
+  container.appendChild(actionsEl);
+
   const corrections = results.map(r => ({ first: r.predicted.first, second: r.predicted.second }));
 
+  function currentTotal() {
+    return corrections.reduce((s, c) => s + Number(c.first) + Number(c.second), 0);
+  }
+
   function updateTotal() {
-    const sum = corrections.reduce((s, c) => s + Number(c.first) + Number(c.second), 0);
+    const sum = currentTotal();
     totalEl.textContent = `Total: ${sum} across ${results.length} tile${results.length === 1 ? '' : 's'}`;
   }
 
@@ -146,11 +159,33 @@ export function renderResults(container, imageBitmap, sourceImageData, results) 
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error(`server responded ${res.status}`);
-      submitBtn.textContent = 'Saved ✓';
+      onSubmitted?.(currentTotal());
+      renderPostSubmitActions();
     } catch (err) {
       submitBtn.textContent = `Save failed: ${err.message}`;
       submitBtn.disabled = false;
     }
   });
-  container.appendChild(submitBtn);
+  actionsEl.appendChild(submitBtn);
+
+  function renderPostSubmitActions() {
+    actionsEl.innerHTML = '';
+
+    const savedLabel = document.createElement('div');
+    savedLabel.className = 'saved-label';
+    savedLabel.textContent = 'Saved ✓';
+    actionsEl.appendChild(savedLabel);
+
+    const newScanBtn = document.createElement('button');
+    newScanBtn.className = 'submit-btn';
+    newScanBtn.textContent = 'New Scan';
+    newScanBtn.addEventListener('click', () => onNewScan?.());
+    actionsEl.appendChild(newScanBtn);
+
+    const reloadBtn = document.createElement('button');
+    reloadBtn.className = 'submit-btn secondary';
+    reloadBtn.textContent = 'Reload Page';
+    reloadBtn.addEventListener('click', () => location.reload());
+    actionsEl.appendChild(reloadBtn);
+  }
 }

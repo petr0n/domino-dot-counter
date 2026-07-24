@@ -94,44 +94,62 @@ body {
   text-align: center;
 }
 
-/* Hand-scan review UI: one card per detection, cropped thumbnail (same
-   pixels the pip counter sees) + editable first/second inputs + a
-   confidence flag. */
+/* Persistent cross-capture session counter -- stays visible above both
+   the camera view and the review UI, so the running total is visible "as
+   you go" from capture to capture, not just per-photo. */
+.session-counter {
+  width: 100%;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+/* Hand-scan review UI: a horizontally wrapping grid of compact cards
+   (cropped thumbnail + editable first/second inputs + a confidence flag)
+   instead of one full-width row per tile -- keeps the page from growing
+   very tall on multi-tile photos. */
 .review-list {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 10px;
   width: 100%;
+  justify-content: center;
 }
 
 .review-card {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
+  width: 92px;
   background: rgba(255, 255, 255, 0.06);
   border-radius: 10px;
-  padding: 8px 12px;
+  padding: 8px;
+  position: relative;
 }
 
 .tile-thumb {
   border-radius: 6px;
-  width: 56px;
-  height: 112px;
-  flex-shrink: 0;
+  width: 64px;
+  height: 128px;
 }
 
 .review-inputs {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex: 1;
+  gap: 4px;
 }
 
 .review-inputs input {
-  width: 52px;
-  font-size: 18px;
+  width: 34px;
+  font-size: 15px;
   text-align: center;
-  padding: 6px 4px;
+  padding: 5px 2px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: rgba(0, 0, 0, 0.3);
@@ -140,14 +158,15 @@ body {
 
 .review-sep {
   color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
 }
 
 .review-flag {
-  font-size: 16px;
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  font-size: 14px;
   font-weight: bold;
-  width: 24px;
-  text-align: center;
-  flex-shrink: 0;
 }
 .review-flag.ok { color: #4ade80; }
 .review-flag.check { color: #fb923c; }
@@ -156,6 +175,20 @@ body {
   font-size: 15px;
   color: rgba(255, 255, 255, 0.8);
   padding: 4px 2px;
+}
+
+.review-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.saved-label {
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: #4ade80;
 }
 
 .submit-btn {
@@ -172,4 +205,8 @@ body {
 .submit-btn:disabled {
   background: #4ade80;
   cursor: default;
+}
+.submit-btn.secondary {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
 }
