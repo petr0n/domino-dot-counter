@@ -1,11 +1,12 @@
 // app/src/render.js
 // Hand-scan testing review UI: the captured photo, then a horizontally
 // wrapping grid of editable cards (cropped thumbnail + first/second
-// inputs + confidence flag), a running per-photo total, and a Submit
-// button that exports the photo + corrected values as a JSON matching the
-// eval-corpus schema (tagged captureCondition: "handScan") for the
-// hand-scan-accuracy segment. After a successful submit, offers New Scan
-// (back to camera, session counter keeps accumulating) or Reload Page.
+// inputs + confidence flag + a Not Tile toggle), a running per-photo
+// total, and a Submit button that exports the photo + corrected values as
+// a JSON matching the eval-corpus schema (tagged captureCondition:
+// "handScan") for the hand-scan-accuracy segment. After a successful
+// submit, offers New Scan (back to camera, session counter keeps
+// accumulating) or Reload Page.
 
 import { computeRectifyTransform, warpPerspective, RECT_W, RECT_H } from '../../scanner/geometry.js';
 
@@ -16,13 +17,18 @@ export function formatTileLabel(predicted) {
   return `${predicted.first} / ${predicted.second} (${pct}% confident)`;
 }
 
-// Draws a detection's rectified tile crop (same 128x256 pixels the pip
-// counter itself sees) onto a small upscaled canvas for display.
+// Draws a detection's rectified tile crop onto a small upscaled canvas
+// for display, rotated 90 degrees from its native orientation. The pip
+// counter itself works on the un-rotated RECT_W(128) x RECT_H(256) crop
+// (bar horizontal, first half on top) -- that's a fixed model input
+// format, untouched by this. A real tile reads left-to-right, though, so
+// this rotates for DISPLAY ONLY: first ends up on the left (matching the
+// first-input's position below it), second on the right.
 function renderThumbnail(sourceImageData, corners) {
   const canvas = document.createElement('canvas');
   const scale = 2;
-  canvas.width = RECT_W * scale;
-  canvas.height = RECT_H * scale;
+  canvas.width = RECT_H * scale;
+  canvas.height = RECT_W * scale;
   canvas.className = 'tile-thumb';
   const ctx = canvas.getContext('2d');
   if (corners.length === 4) {
@@ -33,9 +39,20 @@ function renderThumbnail(sourceImageData, corners) {
     small.height = RECT_H;
     small.getContext('2d').putImageData(rectified, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.drawImage(small, -(RECT_W * scale) / 2, -(RECT_H * scale) / 2, RECT_W * scale, RECT_H * scale);
+    ctx.restore();
   }
   return canvas;
+}
+
+// Matches build-plan-v2.md §9.2's "Not Tile" convention: an explicit
+// action to invalidate a false positive, normalized to status: "not_tile"
+// rather than a guessed pip count.
+function buildCorrected(correction) {
+  return correction.notTile ? { status: 'not_tile' } : { first: correction.first, second: correction.second };
 }
 
 function buildExportPayload(sourceImageData, results, corrections, photoDataUrl) {
@@ -49,7 +66,7 @@ function buildExportPayload(sourceImageData, results, corrections, photoDataUrl)
       bbox: r.bbox,
       corners: r.corners,
       predicted: r.predicted,
-      corrected: corrections[i],
+      corrected: buildCorrected(corrections[i]),
     })),
     photoDataUrl,
   };
@@ -84,15 +101,16 @@ export function renderResults(container, imageBitmap, sourceImageData, results, 
   actionsEl.className = 'review-actions';
   container.appendChild(actionsEl);
 
-  const corrections = results.map(r => ({ first: r.predicted.first, second: r.predicted.second }));
+  const corrections = results.map(r => ({ first: r.predicted.first, second: r.predicted.second, notTile: false }));
 
   function currentTotal() {
-    return corrections.reduce((s, c) => s + Number(c.first) + Number(c.second), 0);
+    return corrections.reduce((s, c) => s + (c.notTile ? 0 : Number(c.first) + Number(c.second)), 0);
   }
 
   function updateTotal() {
     const sum = currentTotal();
-    totalEl.textContent = `Total: ${sum} across ${results.length} tile${results.length === 1 ? '' : 's'}`;
+    const counted = corrections.filter(c => !c.notTile).length;
+    totalEl.textContent = `Total: ${sum} across ${counted} tile${counted === 1 ? '' : 's'}`;
   }
 
   results.forEach((r, i) => {
@@ -132,6 +150,20 @@ export function renderResults(container, imageBitmap, sourceImageData, results, 
     inputs.appendChild(sep);
     inputs.appendChild(secondInput);
     card.appendChild(inputs);
+
+    const notTileBtn = document.createElement('button');
+    notTileBtn.type = 'button';
+    notTileBtn.className = 'not-tile-btn';
+    notTileBtn.textContent = 'Not a tile';
+    notTileBtn.addEventListener('click', () => {
+      corrections[i].notTile = !corrections[i].notTile;
+      card.classList.toggle('is-not-tile', corrections[i].notTile);
+      firstInput.disabled = corrections[i].notTile;
+      secondInput.disabled = corrections[i].notTile;
+      notTileBtn.textContent = corrections[i].notTile ? 'Undo' : 'Not a tile';
+      updateTotal();
+    });
+    card.appendChild(notTileBtn);
 
     const flag = document.createElement('span');
     flag.className = r.predicted.confidence >= CONFIDENCE_OK ? 'review-flag ok' : 'review-flag check';
