@@ -665,6 +665,39 @@ confirming the existing threshold-sweep note above (0.85 chosen with
 margin below a precision cliff, not at the raw peak) still holds on the
 larger corpus.
 
+**Tier-3 real-photo fine-tune attempt, 2026-07-24 (negative result — do not
+deploy):** first real execution of the Tier-3 fine-tune D1 always called
+for but the pip detector had never actually had (`train/data/pips_yolo`'s
+dataset.yaml confirms 100% synthetic training up to this point). Built from
+a hand-scan testing session (M3's app-shell, out of `eval/handscan_captures/`,
+disjoint from the eval corpus): a reviewer confirmed pip counts on 20 real
+photos (218 tile slots — 9 false positives excluded, 192 exact matches, 17
+genuinely wrong excluded for lacking verified per-pip boxes), and the 192
+exact-match tiles' own predicted pip boxes were used as pseudo-labels
+(justified by aggregate-count agreement) mixed into the full synthetic set
+(189 real images among 6905 total). Fine-tuned `pipdet_hn` 8 epochs on MPS
+(`runs/detect/pipdet_tier3_v2`) — first attempt (10 epochs, CPU) only
+completed 1 of 10 before a session interruption killed it; re-launched
+fresh on MPS, detached properly this time, completed cleanly.
+
+Result on the untouched 80-photo/786-half held-out corpus: per-half
+accuracy **0.9555**, down from the 0.9695 baseline — a real regression, not
+noise (exact-tile identity also dropped, 0.9313 vs ~0.9517; tile-detection
+recall/precision unchanged as expected, that model wasn't touched). **Not
+deployed** — production still runs `runs/detect/pipdet_hn/weights/best.pt`,
+unchanged. Leading hypothesis, not yet tested: `train_pip_detector.py`'s
+default LR schedule (`warmup_epochs=3`, ramping to a peak ~0.0015 before
+decaying) is tuned for training from scratch or continuing a long run, not
+a short fine-tune from already-converged weights — a warmup spike this
+size could shift weights away from a good optimum faster than 8 epochs of
+mostly-synthetic data can re-settle them. Untested alternative
+explanations: 189 real examples (2.7% of the mix) may simply be too little
+signal at this epoch count either way, or confidence-gated self-training
+(pseudo-labels only count-verified, not box-verified) may be reinforcing
+existing box-placement bias rather than correcting it. Whoever picks this
+back up should try a low, roughly-constant LR with no warmup before
+concluding real-photo fine-tuning doesn't help at all.
+
 **Accuracy math — why review is load-bearing, not optional.** Exact-tile ≈
 (per-half)². At 0.97/half → ~0.94/tile. For a 7-tile hand, P(all correct) ≈
 0.94⁷ ≈ **0.65**. So even a strong model gets a full hand perfectly only ~2 of 3
