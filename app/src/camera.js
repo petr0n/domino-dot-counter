@@ -6,8 +6,17 @@
 export async function startCamera(videoEl) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
   try {
+    // Without explicit resolution constraints, mobile browsers commonly
+    // default to a low webcam-grade stream (observed: 480x640) rather than
+    // the camera's actual capability -- 'ideal' asks for as much as the
+    // device supports, falling back gracefully rather than hard-failing if
+    // this exact resolution isn't available.
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'environment' },
+      video: {
+        facingMode: 'environment',
+        width: { ideal: 3840 },
+        height: { ideal: 2160 },
+      },
       audio: false,
     });
     videoEl.srcObject = stream;
