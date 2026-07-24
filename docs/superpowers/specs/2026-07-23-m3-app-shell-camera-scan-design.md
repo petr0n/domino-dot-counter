@@ -39,11 +39,25 @@ yet — that's separate infrastructure work, out of scope here.
 ## Camera flow
 
 `getUserMedia()` opens a live preview in a full-bleed `<video>` element with
-subtle scanner-style corner brackets overlaid (visual "aim here" cue, no
-hard boundary — since one photo can capture many tiles, a tight crop guide
-implying "only this box gets scanned" would be misleading). A capture button
-freezes the current frame to a canvas, extracts `ImageData`, and hands it to
-the same code path as the upload fallback.
+subtle scanner-style corner brackets and a dashed inner guide overlaid. A
+capture button freezes the current frame to a canvas, extracts `ImageData`,
+and hands it to the same code path as the upload fallback.
+
+**Update (2026-07-24):** the guide box was originally visual-only ("no hard
+boundary — since one photo can capture many tiles, a tight crop guide
+implying 'only this box gets scanned' would be misleading"). Live hand-scan
+testing found the opposite problem in practice — full-frame capture kept
+producing false-positive detections on background clutter at the photo's
+edges. Capture now actually crops to the guide box (`camera.js`'s
+`computeGuideCrop`, `GUIDE_INSET_FRAC` = 6% inset, shared between the visual
+CSS inset and the real crop so they can't drift apart). This suits the
+hand-scan use case (a deliberately close, self-contained shot) well but
+reintroduces real risk for the original broad-board framing this decision
+was written for: a tile sitting outside the box, or straddling its edge,
+is now excluded or cut off rather than fully visible. No mode toggle exists
+to pick between the two framings — if a future need for uncropped, scan-a-
+whole-board capture returns, this section needs revisiting, not just the
+inset percentage.
 
 If camera permission is denied or `getUserMedia` is unavailable, falls back
 to a plain file input (required either way per §9.0's hard constraint — "the

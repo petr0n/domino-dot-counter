@@ -1,6 +1,6 @@
 // app/src/main.js
 import './style.css';
-import { startCamera, stopCamera, captureFrame } from './camera.js';
+import { startCamera, stopCamera, captureFrame, GUIDE_INSET_FRAC } from './camera.js';
 import { fileToImageData } from './upload.js';
 import { initScanner, scanWithProgress } from './scan.js';
 import { renderResults } from './render.js';
@@ -33,6 +33,10 @@ app.innerHTML = `
 
 const video = document.querySelector('#camera-view video');
 const cameraView = document.querySelector('#camera-view');
+// Single source of truth (camera.js's GUIDE_INSET_FRAC) for both the
+// visual guide and the actual capture crop -- setting it here rather than
+// in CSS means they can never silently drift apart.
+document.querySelector('.inner-guide').style.inset = `${GUIDE_INSET_FRAC * 100}%`;
 const captureBtn = document.querySelector('#capture-btn');
 const uploadLabel = document.querySelector('#upload-label');
 const uploadInput = document.querySelector('#upload-input');

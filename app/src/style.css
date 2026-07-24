@@ -48,12 +48,15 @@ body {
   object-fit: cover;
 }
 
-/* Inner dashed guide -- suggests where to position tiles, with visible
-   margin ("bleed") outside it before the actual card edge. Purely a visual
-   aid, not an enforced crop: capture still uses the full video frame. */
+/* Inner dashed guide -- this IS the actual crop boundary now (not just a
+   visual suggestion): background clutter at the frame's edges was
+   producing false-positive detections, so capture crops to this box.
+   inset is set from JS (main.js, camera.js's GUIDE_INSET_FRAC) so the
+   visible guide and the real crop can never drift apart -- the 6% below
+   is just a pre-JS fallback, not the source of truth. */
 .inner-guide {
   position: absolute;
-  inset: 12%;
+  inset: 6%;
   border: 2px dashed rgba(255, 255, 255, 0.6);
   border-radius: 8px;
   pointer-events: none;

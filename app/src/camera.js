@@ -31,13 +31,51 @@ export function stopCamera(stream) {
   if (stream) stream.getTracks().forEach(track => track.stop());
 }
 
+// Single source of truth for the visual guide (main.js sets .inner-guide's
+// CSS inset from this) and the actual crop below -- they must never drift
+// apart, or the box on screen would lie about what's actually captured.
+export const GUIDE_INSET_FRAC = 0.06;
+// Matches .camera-view's CSS `aspect-ratio: 3 / 4`.
+const BOX_ASPECT = 3 / 4;
+
+// object-fit: cover means the on-screen video is not necessarily a 1:1
+// view of the full native frame -- if the native stream's aspect ratio
+// doesn't match the 3:4 box, cover scales it up and crops whichever
+// dimension overflows (centered) to fill the box. This computes that
+// same "visible native region" first, then applies the guide-box inset
+// within it, so the crop always matches what was actually on screen,
+// regardless of what aspect ratio the camera happened to deliver.
+export function computeGuideCrop(videoWidth, videoHeight, boxAspect = BOX_ASPECT, insetFrac = GUIDE_INSET_FRAC) {
+  const videoAspect = videoWidth / videoHeight;
+  let visible;
+  if (videoAspect > boxAspect) {
+    // native is wider than the box -- cover crops left/right
+    const visW = videoHeight * boxAspect;
+    visible = { x: (videoWidth - visW) / 2, y: 0, width: visW, height: videoHeight };
+  } else {
+    // native is narrower/taller than the box -- cover crops top/bottom
+    const visH = videoWidth / boxAspect;
+    visible = { x: 0, y: (videoHeight - visH) / 2, width: videoWidth, height: visH };
+  }
+  const insetX = visible.width * insetFrac;
+  const insetY = visible.height * insetFrac;
+  return {
+    x: visible.x + insetX,
+    y: visible.y + insetY,
+    width: visible.width - insetX * 2,
+    height: visible.height - insetY * 2,
+  };
+}
+
 // videoEl: a playing <video> showing the camera stream. Returns an
 // ImageData-shaped object ({data, width, height}) matching what
-// scanner.scanImage() expects, captured at the video's native resolution.
+// scanner.scanImage() expects, cropped to the visual guide box -- full
+// native-frame capture was producing false-positive detections on
+// background clutter at the edges, which the guide box's margin excludes.
 export function captureFrame(videoEl, canvasFactory) {
-  const w = videoEl.videoWidth;
-  const h = videoEl.videoHeight;
+  const { x, y, width, height } = computeGuideCrop(videoEl.videoWidth, videoEl.videoHeight);
+  const w = Math.round(width), h = Math.round(height);
   const { ctx } = canvasFactory(w, h);
-  ctx.drawImage(videoEl, 0, 0, w, h);
+  ctx.drawImage(videoEl, x, y, width, height, 0, 0, w, h);
   return ctx.getImageData(0, 0, w, h);
 }
