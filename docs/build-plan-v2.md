@@ -627,11 +627,35 @@ without this photo, isolates its effect:
   (0.9949), hand-total exact rate (0.785→0.775, still clears ≥0.65), and
   precision were essentially unchanged — this is a value-accuracy finding at
   the dense end of the range, not a detection or hand-total regression.
-Not evidence of a new model regression — the corpus was under-sampling
-10–12-pip halves (only 13/91 tile-halves reach 12 pips), so a single miss
-there has outsized leverage on the aggregate at this tile count. More
-coverage of the 10–12 range is needed before the per-half gate can be
-trusted either way; until then, treat 0.97 as unresolved rather than met.
+**Correction (same day):** the paragraph originally here claimed the corpus
+was under-sampling the dense 10–12-pip range, framing this as an
+under-coverage artifact. That claim was written without checking and is
+wrong — caught via the systematic-debugging root-cause diagnostic below,
+which is why it's being corrected in place rather than silently. The corpus
+already has 175 halves with true value ≥10 out of 790 total (roughly
+proportional representation, not 13), and bucketed per-half accuracy on the
+real IoU-matched scoring is **0.9771 (171/175) for 10–12 vs. 0.9673
+(591/611) for 0–9** — the dense range scores *better*, not worse.
+Per-value accuracy is roughly flat across 0–12 (0.93–1.00), and the 24 total
+misses are scattered across nearly every value, not concentrated at the
+dense end. So this is not a coverage problem and not a dense-grid-specific
+weakness — it's one hard case among a roughly uniform ~3% per-half error
+rate.
+
+Root-cause diagnostic on the miss itself (raw pip-detector output before
+the 0.85 confidence threshold, `runs/detect/pipdet_hn` on this tile's
+rectified crop): all 12 true pip locations get a real, well-localized
+candidate box — this is not a detection blind spot. But confidence is
+lowest for the row farthest from the divider bar (nearest the tile's outer
+edge): 3 of that row's 4 pips peak at 0.75–0.85, just under the 0.85 cutoff,
+vs. 0.87–0.92 for every pip in the three rows nearer the bar. That
+mechanism is real and explains this specific miss, but doesn't generalize
+— of the other 59 true-12 halves in the corpus, only this one misses, so
+it isn't corpus-wide dense-grid degradation. Plausible drivers specific to
+this tile: its unusually steep ~48° rotation, or per-photo lighting/glare —
+not confirmed, not pursued further here (out of scope for M3's app-shell
+work). Net: 0.97 remains genuinely not met on real, representative data —
+just not for the reason first written down.
 
 **Accuracy math — why review is load-bearing, not optional.** Exact-tile ≈
 (per-half)². At 0.97/half → ~0.94/tile. For a 7-tile hand, P(all correct) ≈

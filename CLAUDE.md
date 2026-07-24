@@ -142,12 +142,13 @@ eval corpus (grown from the original 49/194 floor via `eval/corpus_photos/`
 schema as `eval/merge_truth.py` expects). Per-half pip accuracy is **not
 met** (0.9695 point estimate, CI 0.955–0.9794 — below the 0.97 target). A
 single true-12-pip tile added 2026-07-23 tipped a previously-marginal metric
-(0.9706 without it) below the gate; see build-plan-v2.md's 2026-07-23 status
-note — the corpus was under-sampling the dense 10–12-pip range (13/91
-tile-halves), not a new model regression. More coverage of that range is
-needed before this gate can be trusted either way. The ML models are built
-and iterating; Quick Scan UI and local storage are **still to be built** (M2
-onward).
+(0.9706 without it) below the gate — but bucketed accuracy shows the
+10–12-pip range (0.9771, n=175) actually scores *better* than 0–9 (0.9673,
+n=611), so this is one scattered hard case, not a dense-grid or
+under-coverage problem (an earlier version of this note claimed
+under-sampling; that was wrong and is corrected in build-plan-v2.md's
+2026-07-23 note). The ML models are built and iterating; Quick Scan UI and
+local storage are **still to be built** (M2 onward).
 
 **But `main` is not the whole history — check other branches before assuming
 something doesn't exist.** A prior OpenCV-heuristic scanner (pre-pivot) was
