@@ -16743,5 +16743,95 @@
     }
    }
   ]
+ },
+ {
+  "imageId": "20260718_184553",
+  "imagePath": "eval/corpus_photos/20260718_184553.jpg",
+  "imageWidth": 4000,
+  "imageHeight": 2252,
+  "tiles": [
+   {
+    "tileId": "t00",
+    "identity": {
+     "first": 12,
+     "second": 6,
+     "display": "12/6",
+     "unorderedKey": "6-12"
+    },
+    "observedOrder": {
+     "firstMeaning": "top",
+     "secondMeaning": "bottom"
+    },
+    "bbox": {
+     "x": 822.6381225585938,
+     "y": 1031.728759765625,
+     "width": 923.1228637695312,
+     "height": 918.1409912109375
+    },
+    "corners": [
+     {
+      "x": 1692.6,
+      "y": 1638.9
+     },
+     {
+      "x": 1438.0,
+      "y": 1922.7
+     },
+     {
+      "x": 846.7,
+      "y": 1272.9
+     },
+     {
+      "x": 1147.5,
+      "y": 1049.4
+     }
+    ],
+    "orientation": {
+     "layout": "vertical",
+     "rotationDegrees": 47.7
+    }
+   },
+   {
+    "tileId": "t01",
+    "identity": {
+     "first": 2,
+     "second": 0,
+     "display": "2/0",
+     "unorderedKey": "0-2"
+    },
+    "observedOrder": {
+     "firstMeaning": "top",
+     "secondMeaning": "bottom"
+    },
+    "bbox": {
+     "x": 546.2483520507812,
+     "y": 1642.7818603515625,
+     "width": 860.0950317382812,
+     "height": 1229.4769287109375
+    },
+    "corners": [
+     {
+      "x": 1285.9,
+      "y": 2627.7
+     },
+     {
+      "x": 867.0,
+      "y": 2854.9
+     },
+     {
+      "x": 557.9,
+      "y": 1815.0
+     },
+     {
+      "x": 1028.4,
+      "y": 1651.8
+     }
+    ],
+    "orientation": {
+     "layout": "vertical",
+     "rotationDegrees": 73.4
+    }
+   }
+  ]
  }
 ]

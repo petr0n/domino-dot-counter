@@ -609,6 +609,30 @@ crash — added after the PyTorch MPS backend was observed to crash silently
 this machine (confirmed unrelated to data/correctness: identical runs are
 stable on CPU).
 
+**Status 2026-07-23 (eval set grown 79→80 photos, 391→393 tiles; a genuine
+dense-12 hard case tips the per-half gate below 0.97):** a real photo
+(`20260718_184553.jpg`, ground truth `12/6` + `2/0`) surfaced during M3
+app-shell smoke-testing. The production Python pipeline (`runs/pose/touch` +
+`runs/detect/pipdet_hn`, float32, no quantization — ruling out the app's
+int8/JS port as the cause) read the true-12 half as **8**, a 4-pip
+undercount. Re-running the full corpus with the same weights, with and
+without this photo, isolates its effect:
+- 79 photos/391 tiles/782 halves (state before this addition): per-half
+  **0.9706** (CI 0.9563–0.9803) — matches the prior 0.973 estimate, i.e. the
+  gate was already sitting right at the edge.
+- 80 photos/393 tiles/786 halves (with this addition): per-half **0.9695**
+  (CI 0.955–0.9794) — **below 0.97**. The gate's status flips from
+  *provisionally met* to *not met* on the current corpus.
+- Exact-tile identity: 0.9540→0.9517 (n 391→393). Detection recall
+  (0.9949), hand-total exact rate (0.785→0.775, still clears ≥0.65), and
+  precision were essentially unchanged — this is a value-accuracy finding at
+  the dense end of the range, not a detection or hand-total regression.
+Not evidence of a new model regression — the corpus was under-sampling
+10–12-pip halves (only 13/91 tile-halves reach 12 pips), so a single miss
+there has outsized leverage on the aggregate at this tile count. More
+coverage of the 10–12 range is needed before the per-half gate can be
+trusted either way; until then, treat 0.97 as unresolved rather than met.
+
 **Accuracy math — why review is load-bearing, not optional.** Exact-tile ≈
 (per-half)². At 0.97/half → ~0.94/tile. For a 7-tile hand, P(all correct) ≈
 0.94⁷ ≈ **0.65**. So even a strong model gets a full hand perfectly only ~2 of 3
