@@ -733,6 +733,40 @@ D2 architecture change, not a fine-tune. TTA was also tested and rejected
 (regressed 0.9695→0.9618: it optimizes localization/mAP, but exact pip count
 is sensitive to the box-count shifts its flip/scale fusion introduces).
 
+**Orange/yellow pip blind spot — a luminance-contrast finding, 2026-07-25
+(the session's most specific lead).** The Effort-1 pip-box labeling tool
+(`app/public/pip-label.html`) produced 236 human-corrected real tile crops.
+Cross-referencing each ground-truth pip against the model's predicted boxes
+AND the pip's sampled color isolated a sharp, single-cause failure: **all 26
+of the model's missed pips were orange/yellow** — every other color scored a
+**0% miss rate** (green 0/280, blue/purple 0/954, grey/desaturated 0/734,
+red 0/130; orange/yellow 26/644 = 4.0%). This is NOT the model conditioning
+on color (which would violate the color-agnostic rule) — it is **luminance
+contrast**: missed pips average a white-body-minus-pip value contrast of
+**17** vs **98** for detected pips (~5.7×). Orange and yellow are bright, so
+on the white tile body they are low-contrast with weak edges; dark pips pop
+and are detected every time. Same root cause as the 2026-07-22 grey-pip/glare
+miss (pip washed toward white) and the dense-tile "outer-row pips just under
+the 0.85 confidence threshold" case — low contrast → weak/low-confidence
+detection. Note grey/desaturated pips scored 0% miss here, so the grey-pip
+theory is not the live issue in this set; brightness (value), not saturation,
+is the axis that matters.
+
+**Caution before "fixing" the synthetic data:** the naive move — widen the
+synthetic pip color range — was already tried (grey-pip investigation) and
+**collapsed real accuracy to 0.13-0.16**. That fix touched the *saturation*
+axis; this finding is on the *value/brightness* axis (represent low-luminance-
+contrast bright pips), which is a different, untested lever — but it must be
+done carefully, ideally validating against this exact orange/yellow miss set,
+not blindly. The alternative, lower-risk path: fine-tune on the 236 real
+labeled crops, which now carry human-drawn boxes on the very yellow pips the
+model missed — genuinely independent labels (unlike the failed self-training
+attempts), pointed straight at the confirmed failure mode. That fine-tune is
+staged (`train/data/pips_yolo_real/`, corrected hyperparameters). Dilution
+risk noted: 236 real among ~6900 synthetic (~3%) is the same ratio that may
+have muted earlier attempts, so upweighting the real crops is the obvious
+follow-up if a 1× mix doesn't move the orange/yellow miss rate.
+
 **Accuracy math — why review is load-bearing, not optional.** Exact-tile ≈
 (per-half)². At 0.97/half → ~0.94/tile. For a 7-tile hand, P(all correct) ≈
 0.94⁷ ≈ **0.65**. So even a strong model gets a full hand perfectly only ~2 of 3
