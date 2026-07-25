@@ -733,6 +733,22 @@ D2 architecture change, not a fine-tune. TTA was also tested and rejected
 (regressed 0.9695→0.9618: it optimizes localization/mAP, but exact pip count
 is sensitive to the box-count shifts its flip/scale fusion introduces).
 
+**Density-map Stage-2 attempt, 2026-07-25 (decisive negative result).** Built
+a third Stage-2 approach (counting-by-integration of a density map, vs. the
+detector's detect-then-count) to target the dense-grid undercount —
+`train/domino_synth/density.py`, `train/train_pip_density.py`, and a
+`load_density_reader()` / `--pip-density-weights` path in `predict.py`
+(merged to main as unvalidated code). Trained synthetically (12k tiles, 40
+epochs, CPU, `runs/pipdens`). Held-out corpus per-half: **0.6654** — far
+below the 0.9695 detector baseline. Not a sim-to-real gap: synthetic-val
+round-accuracy also plateaued at ~0.67, so the model simply isn't an
+accurate counter as built. Likely causes (not pursued — the gap is too
+large to chase): the stride-4 (64×32) density map is too coarse for dense
+4×3 grids (~7px pip spacing blurs adjacent pips, so per-half integrals
+round wrong), and the ~140k-param net is small. Lever if ever revisited:
+drop `OUT_STRIDE` to 2 in `density.py` and retrain. For now the detector
+remains the production Stage-2; density code stays as a documented dead end.
+
 **Orange/yellow pip blind spot — a luminance-contrast finding, 2026-07-25
 (the session's most specific lead).** The Effort-1 pip-box labeling tool
 (`app/public/pip-label.html`) produced 236 human-corrected real tile crops.
