@@ -698,6 +698,41 @@ existing box-placement bias rather than correcting it. Whoever picks this
 back up should try a low, roughly-constant LR with no warmup before
 concluding real-photo fine-tuning doesn't help at all.
 
+**Corrected-hyperparameter retry, 2026-07-24 (still below baseline — hypothesis
+was right about the cause, wrong about the cure):** the LR/warmup hypothesis
+above was tested. Confirmed via web research (Ultralytics fine-tuning guidance)
+that `optimizer=auto` picks a too-high LR (it chose AdamW lr≈0.002) and that
+fine-tuning from converged weights wants no warmup + a low fixed LR. Re-ran
+(`runs/detect/pipdet_tier3_v3`, `train_pip_detector.py`'s new
+`--lr0 0.001 --warmup-epochs 0 --optimizer AdamW`, verified applied in the
+run log: `AdamW(lr=0.001)`, `warmup_epochs=0.0`), same 189-tile dataset, 8
+epochs MPS. Result on the held-out corpus: per-half **0.9593** (last.pt) /
+0.9567 (best.pt — note best.pt is selected on *synthetic* val mAP, which is
+~0.995 flat and useless for picking a real-eval checkpoint; last.pt is the
+fairer read). So the fix helped — recovered ~0.4 pts over v2's 0.9555,
+confirming the warmup/LR diagnosis was directionally correct — **but it
+still doesn't beat the 0.9695 baseline.** Not deployed; production
+(`pipdet_hn` / `app/public/models/pip.onnx`) untouched.
+
+Conclusion after two attempts: **confidence-gated self-training doesn't
+beat baseline here, and hyperparameters were a contributing factor, not the
+main one.** The most likely real reason is now the pseudo-label mechanism
+itself — the 189 tiles' pip boxes were the *model's own predictions* (only
+the aggregate count was human-verified, never the individual box positions),
+so the fine-tune trains the model toward its own existing box-placement,
+reinforcing rather than correcting it. Recovering real signal almost
+certainly needs **human-drawn per-pip boxes** (genuinely independent labels),
+which the current tooling doesn't capture — a materially bigger labeling
+effort than the count-only corrections `eval/annotate.html` + the hand-scan
+review UI produce. Also unexplored and probably higher-leverage than more
+fine-tuning: the dense-grid undercount pattern (§ this section's earlier
+notes; multiple true-10/11/12 halves read low) points at the detect-then-
+count architecture's known weakness on dense/occluded objects — a density-map
+or count-regression Stage-2 is the research-backed alternative, but that's a
+D2 architecture change, not a fine-tune. TTA was also tested and rejected
+(regressed 0.9695→0.9618: it optimizes localization/mAP, but exact pip count
+is sensitive to the box-count shifts its flip/scale fusion introduces).
+
 **Accuracy math — why review is load-bearing, not optional.** Exact-tile ≈
 (per-half)². At 0.97/half → ~0.94/tile. For a 7-tile hand, P(all correct) ≈
 0.94⁷ ≈ **0.65**. So even a strong model gets a full hand perfectly only ~2 of 3
