@@ -27,7 +27,21 @@ def main():
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--device", default=None, help="e.g. 0, mps, cpu (default: auto)")
     ap.add_argument("--name", default="m0")
+    # Fine-tune knobs (same rationale as train_pip_detector.py) — unset they
+    # fall through to from-scratch defaults; for continuing from a converged
+    # pose checkpoint pass a low lr0 (~0.001), no warmup, explicit optimizer.
+    ap.add_argument("--lr0", type=float, default=None)
+    ap.add_argument("--warmup-epochs", type=float, default=None)
+    ap.add_argument("--optimizer", default=None)
     args = ap.parse_args()
+
+    extra = {}
+    if args.lr0 is not None:
+        extra["lr0"] = args.lr0
+    if args.warmup_epochs is not None:
+        extra["warmup_epochs"] = args.warmup_epochs
+    if args.optimizer is not None:
+        extra["optimizer"] = args.optimizer
 
     model = YOLO(args.model)
     model.train(
@@ -35,6 +49,7 @@ def main():
         device=args.device, name=args.name,
         # winding-preserving augmentation policy — do not loosen (see docstring)
         fliplr=0.0, flipud=0.0, degrees=0.0, shear=0.0, perspective=0.0,
+        **extra,
     )
     metrics = model.val(data=args.data)
     print("synthetic-val box mAP50:", round(metrics.box.map50, 4),
