@@ -134,13 +134,18 @@ def load_pip_reader(weights, device):
     return read
 
 
-def load_pip_detector_reader(weights, device, conf=0.85):
+def load_pip_detector_reader(weights, device, conf=0.85, tta=False):
     """§5.2 TARGET architecture: detect individual pips as objects on the
     full rectified tile crop, then assign to halves by the existing
     bar_split() row and count — geometry does the counting instead of a
     13-way classifier. Same return interface as load_pip_reader's read()
     for drop-in use, minus the junk class (a detector naturally emits zero
-    boxes on a non-tile crop, no separate junk handling needed)."""
+    boxes on a non-tile crop, no separate junk handling needed).
+
+    tta=True enables Ultralytics test-time augmentation (augment=True):
+    runs inference on flipped/scaled views and fuses — known to help small
+    objects (pips are small). Multiplies inference cost, so it's an
+    eval-time knob for measuring the accuracy ceiling, not a default."""
     from ultralytics import YOLO
     from domino_synth.rectify import rectify, bar_split
     det = YOLO(weights)
@@ -149,7 +154,7 @@ def load_pip_detector_reader(weights, device, conf=0.85):
         crop, layout = rectify(image_bgr, corners)
         gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
         split_row, tier = bar_split(gray)
-        r = det.predict(crop, conf=conf, verbose=False)[0]
+        r = det.predict(crop, conf=conf, augment=tta, verbose=False)[0]
         boxes = r.boxes.xyxy.cpu().numpy()
         confs = r.boxes.conf.cpu().numpy()
         centers_y = (boxes[:, 1] + boxes[:, 3]) / 2 if len(boxes) else np.array([])
@@ -185,6 +190,9 @@ def main():
     # eval-maximizing point would repeat the JUNK_CONFIDENCE_THRESHOLD
     # eval-leakage mistake. Revisit with a real calibration split.
     ap.add_argument("--pip-detector-conf", type=float, default=0.85)
+    ap.add_argument("--pip-detector-tta", action="store_true",
+                    help="test-time augmentation on the pip detector "
+                         "(augment=True) — slower, an accuracy-ceiling probe")
     ap.add_argument("--images", default="eval/corpus_photos")
     ap.add_argument("--out", default="preds.json")
     # measured on eval 2026-07-16: recall stays 1.000 from conf 0.20 up to
@@ -201,7 +209,8 @@ def main():
     if args.pip_detector_weights:
         read_pips = load_pip_detector_reader(args.pip_detector_weights,
                                              args.device or "cpu",
-                                             conf=args.pip_detector_conf)
+                                             conf=args.pip_detector_conf,
+                                             tta=args.pip_detector_tta)
     elif args.pip_weights:
         read_pips = load_pip_reader(args.pip_weights.split(","), args.device or "cpu")
     else:
