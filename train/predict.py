@@ -253,6 +253,23 @@ def load_density_reader(weights, device):
     return read
 
 
+def flag_duplicate_tiles(tiles):
+    """Hard domino fact: a set's 91 tiles are all unique, so one photo can
+    NEVER contain two identical tiles -- any duplicate identity means at
+    least one read is wrong. Flag every tile in a duplicate group (which one
+    is the misread, and its true value, are unknown -- surface, don't guess).
+    Order-invariant (2/12 == 12/2). Mirrors scanner/index.js flagDuplicates."""
+    groups = {}
+    for t in tiles:
+        f, s = t["predicted"]["first"], t["predicted"]["second"]
+        key = (min(f, s), max(f, s))
+        groups.setdefault(key, []).append(t)
+    for group in groups.values():
+        if len(group) > 1:
+            for t in group:
+                t["reviewFlags"]["duplicate"] = True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", required=True)
@@ -340,6 +357,7 @@ def main():
                 "predicted": predicted,
                 "reviewFlags": review_flags,
             })
+        flag_duplicate_tiles(tiles)
         preds.append({"imageId": p.stem, "tiles": tiles})
         print(f"{p.name}: {len(tiles)} detections")
 

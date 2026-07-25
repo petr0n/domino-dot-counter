@@ -171,6 +171,15 @@ export function renderResults(container, imageBitmap, sourceImageData, results, 
     flag.title = `${Math.round(r.predicted.confidence * 100)}% confident`;
     card.appendChild(flag);
 
+    // Duplicate identity is impossible in a real set -> guaranteed misread.
+    if (r.reviewFlags && r.reviewFlags.duplicate) {
+      card.classList.add('is-duplicate');
+      const dup = document.createElement('div');
+      dup.className = 'dup-warning';
+      dup.textContent = '⚠ duplicate — one of these is wrong';
+      card.appendChild(dup);
+    }
+
     list.appendChild(card);
   });
 
