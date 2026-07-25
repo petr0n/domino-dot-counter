@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pip-box labeling</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #111; color: #eee;
+    font-family: -apple-system, system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 16px; gap: 12px;
+  }
+  h1 { font-size: 1rem; margin: 0; font-weight: 600; }
+  .bar { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; justify-content: center; }
+  .muted { color: #999; font-size: 0.85rem; }
+  .count { font-variant-numeric: tabular-nums; }
+  .count.changed { color: #fb923c; }
+  #canvas { border-radius: 8px; touch-action: none; cursor: crosshair; background: #000; }
+  .hint { color: #888; font-size: 0.8rem; max-width: 420px; text-align: center; line-height: 1.5; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  button {
+    font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px;
+    border: none; cursor: pointer; background: #333; color: #eee;
+  }
+  button.primary { background: #6ea8fe; color: #111; }
+  button.danger { background: #7a2f2f; color: #fee; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  #done { display: none; font-size: 1.1rem; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>Pip-box labeling</h1>
+  <div class="bar">
+    <span class="muted" id="progress">–</span>
+    <span class="muted" id="tileid"></span>
+    <span>predicted <span id="pred" class="count"></span></span>
+    <span>now <span id="now" class="count"></span></span>
+  </div>
+  <canvas id="canvas"></canvas>
+  <div class="hint">
+    Click a pip to add a box · click a box to select it · drag to move ·
+    <b>Delete</b>/<b>Backspace</b> removes selected · <b>+</b>/<b>−</b> resizes selected.
+    Top half is <span style="color:#4ade80">green</span>, bottom
+    <span style="color:#f0abfc">pink</span>; the line is the divider.
+  </div>
+  <div class="actions">
+    <button id="prev">← Prev</button>
+    <button id="skip" class="danger">Skip (not a tile)</button>
+    <button id="save" class="primary">Save &amp; Next →</button>
+  </div>
+  <div id="done">All crops reviewed. ✓<br /><span class="muted">Labels saved to train/data/pip_labels_real/</span></div>
+
+<script>
+const SCALE = 3;
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let manifest = null, RECT_W = 128, RECT_H = 256;
+let idx = 0;
+let boxes = [];        // {cx,cy,w,h} normalized 0..1
+let splitFrac = 0.5;
+let selected = -1;
+let dragging = false, dragOff = { x: 0, y: 0 };
+const img = new Image();
+
+async function load() {
+  const res = await fetch('/pip_labeling/manifest.json');
+  manifest = await res.json();
+  RECT_W = manifest.rectW; RECT_H = manifest.rectH;
+  canvas.width = RECT_W * SCALE;
+  canvas.height = RECT_H * SCALE;
+  if (!manifest.tiles.length) { showDone(); return; }
+  showTile(0);
+}
+
+function showTile(i) {
+  idx = i;
+  const t = manifest.tiles[i];
+  // Deep-copy predicted boxes so edits are local until saved.
+  boxes = t.boxes.map(b => ({ cx: b.cx, cy: b.cy, w: b.w, h: b.h }));
+  splitFrac = t.splitRowFrac;
+  selected = -1;
+  document.getElementById('progress').textContent = `${i + 1} / ${manifest.tiles.length}`;
+  document.getElementById('tileid').textContent = t.id;
+  document.getElementById('pred').textContent = `${t.predictedFirst}/${t.predictedSecond}`;
+  img.onload = draw;
+  img.src = t.cropUrl;
+  document.getElementById('prev').disabled = (i === 0);
+}
+
+function defaultSize() {
+  if (!boxes.length) return { w: 0.20, h: 0.11 };
+  const w = boxes.reduce((s, b) => s + b.w, 0) / boxes.length;
+  const h = boxes.reduce((s, b) => s + b.h, 0) / boxes.length;
+  return { w, h };
+}
+
+function counts() {
+  let first = 0, second = 0;
+  for (const b of boxes) (b.cy < splitFrac ? first++ : second++);
+  return { first, second };
+}
+
+function draw() {
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  // divider line
+  const sy = splitFrac * canvas.height;
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.setLineDash([6, 5]); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(canvas.width, sy); ctx.stroke();
+  ctx.setLineDash([]);
+  // boxes
+  boxes.forEach((b, i) => {
+    const x = (b.cx - b.w / 2) * canvas.width;
+    const y = (b.cy - b.h / 2) * canvas.height;
+    const w = b.w * canvas.width, h = b.h * canvas.height;
+    ctx.lineWidth = (i === selected) ? 3 : 2;
+    ctx.strokeStyle = (i === selected) ? '#fde047'
+      : (b.cy < splitFrac ? '#4ade80' : '#f0abfc');
+    ctx.strokeRect(x, y, w, h);
+  });
+  const c = counts();
+  const t = manifest.tiles[idx];
+  const nowEl = document.getElementById('now');
+  nowEl.textContent = `${c.first}/${c.second}`;
+  nowEl.className = 'count' + (
+    (c.first !== t.predictedFirst || c.second !== t.predictedSecond) ? ' changed' : '');
+}
+
+function mouseNorm(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) / r.width,
+    y: (e.clientY - r.top) / r.height,
+  };
+}
+
+function hitBox(n) {
+  // topmost (last drawn) first
+  for (let i = boxes.length - 1; i >= 0; i--) {
+    const b = boxes[i];
+    if (Math.abs(n.x - b.cx) <= b.w / 2 && Math.abs(n.y - b.cy) <= b.h / 2) return i;
+  }
+  return -1;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  const n = mouseNorm(e);
+  const hit = hitBox(n);
+  if (hit >= 0) {
+    selected = hit;
+    dragging = true;
+    dragOff = { x: n.x - boxes[hit].cx, y: n.y - boxes[hit].cy };
+  } else {
+    const s = defaultSize();
+    boxes.push({ cx: n.x, cy: n.y, w: s.w, h: s.h });
+    selected = boxes.length - 1;
+    dragging = true;
+    dragOff = { x: 0, y: 0 };
+  }
+  canvas.setPointerCapture(e.pointerId);
+  draw();
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging || selected < 0) return;
+  const n = mouseNorm(e);
+  boxes[selected].cx = Math.min(1, Math.max(0, n.x - dragOff.x));
+  boxes[selected].cy = Math.min(1, Math.max(0, n.y - dragOff.y));
+  draw();
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  dragging = false;
+  canvas.releasePointerCapture(e.pointerId);
+});
+
+document.addEventListener('keydown', (e) => {
+  if (selected < 0) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    boxes.splice(selected, 1); selected = -1; draw(); e.preventDefault();
+  } else if (e.key === '+' || e.key === '=') {
+    boxes[selected].w *= 1.1; boxes[selected].h *= 1.1; draw();
+  } else if (e.key === '-' || e.key === '_') {
+    boxes[selected].w *= 0.9; boxes[selected].h *= 0.9; draw();
+  } else if (e.key === 'Escape') {
+    selected = -1; draw();
+  }
+});
+
+async function save() {
+  const t = manifest.tiles[idx];
+  const btn = document.getElementById('save');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const res = await fetch('/api/pip-label', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: t.id, cropUrl: t.cropUrl, boxes }),
+    });
+    if (!res.ok) throw new Error(`server ${res.status}`);
+    advance();
+  } catch (err) {
+    alert('Save failed: ' + err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save & Next →';
+  }
+}
+
+function advance() {
+  if (idx + 1 >= manifest.tiles.length) showDone();
+  else showTile(idx + 1);
+}
+
+function showDone() {
+  canvas.style.display = 'none';
+  document.querySelector('.actions').style.display = 'none';
+  document.querySelector('.hint').style.display = 'none';
+  document.getElementById('done').style.display = 'block';
+}
+
+document.getElementById('save').addEventListener('click', save);
+document.getElementById('skip').addEventListener('click', advance);
+document.getElementById('prev').addEventListener('click', () => { if (idx > 0) showTile(idx - 1); });
+
+load();
+</script>
+</body>
+</html>
