@@ -104,8 +104,12 @@ async function post(payload, btn, label) {
     });
     if (!res.ok) throw new Error(`server ${res.status}`);
     reviewed.add(tiles[idx].id);
-    if (idx + 1 >= tiles.length) show_done();
-    else show(idx + 1);
+    // advance to the next UN-reviewed tile -- never re-show a reviewed one,
+    // or a plain Save would overwrite an earlier correction with defaults.
+    let next = idx + 1;
+    while (next < tiles.length && reviewed.has(tiles[next].id)) next++;
+    if (next >= tiles.length) show_done();
+    else show(next);
   } catch (e) {
     alert('Save failed: ' + e.message);
   } finally {
