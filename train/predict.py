@@ -166,6 +166,47 @@ def load_pip_detector_reader(weights, device, conf=0.85):
     return read
 
 
+def load_density_reader(weights, device):
+    """§5.2 ALT Stage-2: a CNN regresses a pip density map for the rectified
+    crop; integrate each half (split at bar_split()'s row) to count. Aimed at
+    the detector's dense-grid (10-12) undercount — counting by integration
+    doesn't need to localize every crowded pip. Same return interface as
+    load_pip_detector_reader's read() for drop-in eval (no junk class)."""
+    import torch
+    from train_pip_density import PipDensityNet, DENSITY_SCALE
+    from domino_synth.rectify import rectify, bar_split, RECT_H
+    ckpt = torch.load(weights, map_location=device, weights_only=True)
+    scale = ckpt.get("density_scale", DENSITY_SCALE)
+    net = PipDensityNet().to(device)
+    net.load_state_dict(ckpt["state_dict"])
+    net.eval()
+
+    def _conf(s):
+        # proxy: how close a half's real-valued integral is to its rounded
+        # integer (0.5 off -> 0 conf, exact -> 1 conf)
+        return round(max(0.0, 1.0 - 2 * abs(s - round(s))), 4)
+
+    def read(image_bgr, corners):
+        crop, layout = rectify(image_bgr, corners)
+        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        split_row, tier = bar_split(gray)
+        x = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
+        x = torch.from_numpy(x).permute(2, 0, 1).unsqueeze(0).float().div(255).to(device)
+        with torch.no_grad():
+            dens = net(x)[0].cpu().numpy() / scale        # (DENS_H, DENS_W)
+        dh = dens.shape[0]
+        sr = max(1, min(dh - 1, int(round(split_row * dh / RECT_H))))
+        top_sum, bot_sum = float(dens[:sr].sum()), float(dens[sr:].sum())
+        first = min(12, max(0, int(round(top_sum))))
+        second = min(12, max(0, int(round(bot_sum))))
+        fc, sc = _conf(top_sum), _conf(bot_sum)
+        return {"first": first, "second": second,
+                "firstConfidence": fc, "secondConfidence": sc,
+                "confidence": round(min(fc, sc), 4),
+                "layout": layout, "barTier": tier, "possiblyJunk": False}
+    return read
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", required=True)
@@ -185,6 +226,10 @@ def main():
     # eval-maximizing point would repeat the JUNK_CONFIDENCE_THRESHOLD
     # eval-leakage mistake. Revisit with a real calibration split.
     ap.add_argument("--pip-detector-conf", type=float, default=0.85)
+    ap.add_argument("--pip-density-weights", default=None,
+                    help="§5.2 alt Stage-2: density-map pip-counter checkpoint "
+                         "(runs/pipdens/best.pt). Used when "
+                         "--pip-detector-weights is not given.")
     ap.add_argument("--images", default="eval/corpus_photos")
     ap.add_argument("--out", default="preds.json")
     # measured on eval 2026-07-16: recall stays 1.000 from conf 0.20 up to
@@ -202,6 +247,9 @@ def main():
         read_pips = load_pip_detector_reader(args.pip_detector_weights,
                                              args.device or "cpu",
                                              conf=args.pip_detector_conf)
+    elif args.pip_density_weights:
+        read_pips = load_density_reader(args.pip_density_weights,
+                                        args.device or "cpu")
     elif args.pip_weights:
         read_pips = load_pip_reader(args.pip_weights.split(","), args.device or "cpu")
     else:
