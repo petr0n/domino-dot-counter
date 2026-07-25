@@ -95,6 +95,12 @@ def _touching_quad(rng, sw, sh, scale, prev_quad):
     base = np.array([[-w / 2, -h / 2], [w / 2, -h / 2],
                      [w / 2, h / 2], [-w / 2, h / 2]])
     quad = base @ R.T
+    # Perspective jitter, matching _dest_quad. Without it, touching tiles were
+    # perfect rectangles -- LESS realistic than the freely-placed tiles -- so
+    # the pose model saw idealized seams and mis-predicts corners on real
+    # tight-packed tiles (the measured 2026-07-25 #1 error source). Jitter
+    # also varies the seam (slight gap/press), covering real tight-packing.
+    quad = quad + rng.uniform(-0.04, 0.04, (4, 2)) * [w, h]
     mid = (p0 + p1) / 2
     center = mid + normal * (h / 2 * 0.999)  # 0.999: touch, avoid true overlap
     return (quad + center).astype(np.float32)
