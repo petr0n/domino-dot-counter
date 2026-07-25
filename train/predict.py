@@ -134,7 +134,21 @@ def load_pip_reader(weights, device):
     return read
 
 
-def load_pip_detector_reader(weights, device, conf=0.85, tta=False):
+def sat_darken(bgr):
+    """Color-agnostic contrast fix for the 2026-07-25 orange/yellow blind
+    spot: bright colored pips are low-LUMINANCE-contrast against the white
+    tile body, so the detector misses them. Subtracting saturation from
+    value darkens any COLORED pixel (any hue) while leaving the desaturated
+    white body untouched — so colored pips of every hue pop, without
+    conditioning on color. Measured to recover all 26 missed orange/yellow
+    pips on the 236-crop label set with 1 false positive (CLAHE, by
+    contrast, made misses worse — flattening bright pips toward white)."""
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV).astype(np.int16)
+    hsv[:, :, 2] = np.clip(hsv[:, :, 2] - (hsv[:, :, 1] * 0.8).astype(np.int16), 0, 255)
+    return cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
+
+
+def load_pip_detector_reader(weights, device, conf=0.85, tta=False, satdarken=False):
     """§5.2 TARGET architecture: detect individual pips as objects on the
     full rectified tile crop, then assign to halves by the existing
     bar_split() row and count — geometry does the counting instead of a
@@ -145,7 +159,10 @@ def load_pip_detector_reader(weights, device, conf=0.85, tta=False):
     tta=True enables Ultralytics test-time augmentation (augment=True):
     runs inference on flipped/scaled views and fuses — known to help small
     objects (pips are small). Multiplies inference cost, so it's an
-    eval-time knob for measuring the accuracy ceiling, not a default."""
+    eval-time knob for measuring the accuracy ceiling, not a default.
+
+    satdarken=True applies the sat_darken() contrast fix to the crop before
+    detection (see that function) — targets the orange/yellow blind spot."""
     from ultralytics import YOLO
     from domino_synth.rectify import rectify, bar_split
     det = YOLO(weights)
@@ -157,6 +174,30 @@ def load_pip_detector_reader(weights, device, conf=0.85, tta=False):
         r = det.predict(crop, conf=conf, augment=tta, verbose=False)[0]
         boxes = r.boxes.xyxy.cpu().numpy()
         confs = r.boxes.conf.cpu().numpy()
+        if satdarken:
+            # UNION second pass (the "contrast second pass" idea): keep every
+            # first-pass box, then ADD only sat_darken boxes that don't overlap
+            # an existing one — recovers low-contrast (bright) pips the first
+            # pass missed without disturbing tiles it already read correctly.
+            # additions must clear a HIGHER bar than the first pass: the
+            # second pass only exists to recover confident low-contrast pips,
+            # and a higher threshold rejects the phantom pips the contrast
+            # stretch can hallucinate on the white body (diagnosed as pure
+            # overcounting on the corpus).
+            r2 = det.predict(sat_darken(crop), conf=max(conf, 0.92), verbose=False)[0]
+            b2 = r2.boxes.xyxy.cpu().numpy()
+            c2 = r2.boxes.conf.cpu().numpy()
+            def _ctr(b):
+                return ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+            exist = [_ctr(b) for b in boxes]
+            add_b, add_c = [], []
+            for bb, cc in zip(b2, c2):
+                cx, cy = _ctr(bb)
+                if all((cx - ex) ** 2 + (cy - ey) ** 2 > 12 ** 2 for ex, ey in exist):
+                    add_b.append(bb); add_c.append(cc); exist.append((cx, cy))
+            if add_b:
+                boxes = np.vstack([boxes, add_b]) if len(boxes) else np.array(add_b)
+                confs = np.concatenate([confs, add_c]) if len(confs) else np.array(add_c)
         centers_y = (boxes[:, 1] + boxes[:, 3]) / 2 if len(boxes) else np.array([])
         top_mask = centers_y < split_row
         first = int(top_mask.sum())
@@ -234,6 +275,9 @@ def main():
     ap.add_argument("--pip-detector-tta", action="store_true",
                     help="test-time augmentation on the pip detector "
                          "(augment=True) — slower, an accuracy-ceiling probe")
+    ap.add_argument("--pip-detector-satdarken", action="store_true",
+                    help="sat_darken() contrast fix before pip detection — "
+                         "targets the orange/yellow low-contrast blind spot")
     ap.add_argument("--pip-density-weights", default=None,
                     help="§5.2 alt Stage-2: density-map pip-counter checkpoint "
                          "(runs/pipdens/best.pt). Used when "
@@ -255,7 +299,8 @@ def main():
         read_pips = load_pip_detector_reader(args.pip_detector_weights,
                                              args.device or "cpu",
                                              conf=args.pip_detector_conf,
-                                             tta=args.pip_detector_tta)
+                                             tta=args.pip_detector_tta,
+                                             satdarken=args.pip_detector_satdarken)
     elif args.pip_density_weights:
         read_pips = load_density_reader(args.pip_density_weights,
                                         args.device or "cpu")

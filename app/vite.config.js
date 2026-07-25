@@ -13,6 +13,10 @@ const CAPTURES_DIR = path.resolve(__dirname, '../eval/handscan_captures');
 // fine-tune once enough real tiles are corrected.
 const PIP_CROPS_DIR = path.resolve(__dirname, 'public/pip_labeling/crops');
 const PIP_LABELS_DIR = path.resolve(__dirname, '../train/data/pip_labels_real');
+// Human-confirmed ground-truth corrections from gt-audit.html, keyed
+// imageId -> tileId -> [first, second]; applied to corpus_merged.json by
+// train/apply_gt_audit.py.
+const GT_AUDIT_FILE = path.resolve(__dirname, '../eval/gt_audit_corrections.json');
 
 // Dev-server-only save endpoint for the hand-scan testing tool (render.js's
 // Submit button). Phase 1 has no backend for the real app -- this exists
@@ -102,12 +106,54 @@ function pipLabelSavePlugin() {
   };
 }
 
+// Dev-server-only save endpoint for the ground-truth audit tool
+// (gt-audit.html). Accumulates human-confirmed corrections into one JSON
+// file; train/apply_gt_audit.py applies them to corpus_merged.json.
+function gtAuditSavePlugin() {
+  return {
+    name: 'gt-audit-save',
+    configureServer(server) {
+      server.middlewares.use('/api/gt-audit', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end('Method not allowed');
+          return;
+        }
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', () => {
+          try {
+            const { imageId, gtTileId, first, second, changed } = JSON.parse(body);
+            if (!/^[A-Za-z0-9_.-]+$/.test(imageId) || !/^[A-Za-z0-9_.-]+$/.test(gtTileId)) {
+              throw new Error('bad id');
+            }
+            let store = {};
+            if (fs.existsSync(GT_AUDIT_FILE)) {
+              store = JSON.parse(fs.readFileSync(GT_AUDIT_FILE, 'utf8'));
+            }
+            store[imageId] = store[imageId] || {};
+            store[imageId][gtTileId] = { first, second, changed: !!changed };
+            fs.writeFileSync(GT_AUDIT_FILE, JSON.stringify(store, null, 1));
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true }));
+          } catch (err) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, error: err.message }));
+          }
+        });
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
   // GitHub Pages serves this app from /domino-counter-app/, not root --
   // local dev keeps base '/' so the LAN-served dev server is unaffected.
   base: command === 'build' ? '/domino-counter-app/' : '/',
   plugins: [basicSsl({ name: 'domino-scanner-dev', ttlDays: 30 }),
-            handscanSavePlugin(), pipLabelSavePlugin()],
+            handscanSavePlugin(), pipLabelSavePlugin(), gtAuditSavePlugin()],
   server: {
     https: true,
     host: true, // listen on 0.0.0.0 so the phone can reach it over LAN

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ground-truth audit</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #111; color: #eee;
+    font-family: -apple-system, system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 16px; gap: 12px;
+  }
+  h1 { font-size: 1rem; margin: 0; font-weight: 600; }
+  .muted { color: #999; font-size: 0.85rem; }
+  img.crop { border-radius: 8px; image-rendering: pixelated; }
+  .legend { font-size: 0.8rem; }
+  .g { color: #4ade80; } .r { color: #f87171; }
+  .readout { display: flex; gap: 18px; align-items: baseline; font-variant-numeric: tabular-nums; }
+  .readout b { font-size: 1.1rem; }
+  .mismatch { color: #fb923c; }
+  .inputs { display: flex; align-items: center; gap: 8px; }
+  .inputs input {
+    width: 56px; font-size: 20px; text-align: center; padding: 8px;
+    border-radius: 8px; border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(0,0,0,0.3); color: #fff;
+  }
+  .inputs .sep { color: #888; font-size: 20px; }
+  .hint { color: #888; font-size: 0.8rem; max-width: 460px; text-align: center; line-height: 1.5; }
+  .actions { display: flex; gap: 10px; }
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; border: none; cursor: pointer; background: #333; color: #eee; }
+  button.primary { background: #6ea8fe; color: #111; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  #done { display: none; text-align: center; font-size: 1.1rem; }
+</style>
+</head>
+<body>
+  <h1>Ground-truth audit</h1>
+  <div class="muted" id="progress">–</div>
+  <img class="crop" id="crop" alt="tile" />
+  <div class="legend"><span class="g">green</span> = first pass &nbsp;·&nbsp; <span class="r">red</span> = added by contrast pass &nbsp;·&nbsp; white line = divider</div>
+  <div class="readout">
+    <span>GT label: <b id="gt"></b></span>
+    <span>contrast pass counted: <b id="union"></b></span>
+  </div>
+  <div class="hint">
+    Is the <span class="r">red</span> pip real (GT missed it) or fake? If the label is wrong,
+    fix the two counts below to the TRUE values (first = top half, second = bottom half),
+    then save. If GT is already right, just save unchanged.
+  </div>
+  <div class="inputs">
+    <input type="number" id="first" min="0" max="12" />
+    <span class="sep">/</span>
+    <input type="number" id="second" min="0" max="12" />
+  </div>
+  <div class="actions">
+    <button id="prev">← Prev</button>
+    <button id="save" class="primary">Save &amp; Next →</button>
+  </div>
+  <div id="done">Audit complete. ✓<br /><span class="muted">Corrections saved to eval/gt_audit_corrections.json</span></div>
+
+<script>
+let tiles = [], idx = 0;
+
+async function load() {
+  const m = await (await fetch('/gt_audit/manifest.json')).json();
+  tiles = m.tiles;
+  if (!tiles.length) { show_done(); return; }
+  show(0);
+}
+
+function show(i) {
+  idx = i;
+  const t = tiles[i];
+  document.getElementById('progress').textContent = `${i + 1} / ${tiles.length}  —  ${t.imageId} ${t.gtTileId}`;
+  document.getElementById('crop').src = t.cropUrl;
+  document.getElementById('gt').textContent = `${t.gtFirst}/${t.gtSecond} (total ${t.gtFirst + t.gtSecond})`;
+  const u = document.getElementById('union');
+  u.textContent = t.unionCount;
+  u.className = (t.unionCount !== t.gtFirst + t.gtSecond) ? 'mismatch' : '';
+  document.getElementById('first').value = t.gtFirst;
+  document.getElementById('second').value = t.gtSecond;
+  document.getElementById('prev').disabled = (i === 0);
+}
+
+async function save() {
+  const t = tiles[idx];
+  const first = parseInt(document.getElementById('first').value, 10);
+  const second = parseInt(document.getElementById('second').value, 10);
+  const btn = document.getElementById('save');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const res = await fetch('/api/gt-audit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageId: t.imageId, gtTileId: t.gtTileId,
+        first, second,
+        changed: (first !== t.gtFirst || second !== t.gtSecond),
+      }),
+    });
+    if (!res.ok) throw new Error(`server ${res.status}`);
+    if (idx + 1 >= tiles.length) show_done();
+    else show(idx + 1);
+  } catch (e) {
+    alert('Save failed: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save & Next →';
+  }
+}
+
+function show_done() {
+  document.getElementById('crop').style.display = 'none';
+  document.querySelector('.inputs').style.display = 'none';
+  document.querySelector('.actions').style.display = 'none';
+  document.querySelector('.hint').style.display = 'none';
+  document.querySelector('.readout').style.display = 'none';
+  document.querySelector('.legend').style.display = 'none';
+  document.getElementById('done').style.display = 'block';
+}
+
+document.getElementById('save').addEventListener('click', save);
+document.getElementById('prev').addEventListener('click', () => { if (idx > 0) show(idx - 1); });
+load();
+</script>
+</body>
+</html>

@@ -9,6 +9,9 @@ eval/corpus_photos/
 eval/handscan_captures/
 app/public/pip_labeling/
 train/data/pip_labels_real/
+app/public/gt_audit/
+eval/gt_audit_corrections.json
+eval/corpus_merged.json.bak-*
 .venv/
 train/data/
 __pycache__/
