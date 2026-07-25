@@ -31,6 +31,7 @@
   .actions { display: flex; gap: 10px; }
   button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; border: none; cursor: pointer; background: #333; color: #eee; }
   button.primary { background: #6ea8fe; color: #111; }
+  button.danger { background: #7a2f2f; color: #fee; }
   button:disabled { opacity: 0.4; cursor: default; }
   #done { display: none; text-align: center; font-size: 1.1rem; }
 </style>
@@ -56,24 +57,35 @@
   </div>
   <div class="actions">
     <button id="prev">← Prev</button>
+    <button id="badcrop" class="danger">Bad crop (not a tile)</button>
     <button id="save" class="primary">Save &amp; Next →</button>
   </div>
   <div id="done">Audit complete. ✓<br /><span class="muted">Corrections saved to eval/gt_audit_corrections.json</span></div>
 
 <script>
-let tiles = [], idx = 0;
+let tiles = [], idx = 0, reviewed = new Set();
 
 async function load() {
   const m = await (await fetch('/gt_audit/manifest.json')).json();
   tiles = m.tiles;
   if (!tiles.length) { show_done(); return; }
-  show(0);
+  // resume: skip candidates already reviewed (saved or marked bad-crop)
+  try {
+    const corr = await (await fetch('/api/gt-audit')).json();
+    for (const t of tiles) {
+      if (corr[t.imageId] && corr[t.imageId][t.gtTileId]) reviewed.add(t.id);
+    }
+  } catch (e) { /* first run, no corrections yet */ }
+  const firstUnreviewed = tiles.findIndex(t => !reviewed.has(t.id));
+  if (firstUnreviewed === -1) { show_done(); return; }
+  show(firstUnreviewed);
 }
 
 function show(i) {
   idx = i;
   const t = tiles[i];
-  document.getElementById('progress').textContent = `${i + 1} / ${tiles.length}  —  ${t.imageId} ${t.gtTileId}`;
+  document.getElementById('progress').textContent =
+    `${i + 1} / ${tiles.length}  (${reviewed.size} reviewed)  —  ${t.imageId} ${t.gtTileId}`;
   document.getElementById('crop').src = t.cropUrl;
   document.getElementById('gt').textContent = `${t.gtFirst}/${t.gtSecond} (total ${t.gtFirst + t.gtSecond})`;
   const u = document.getElementById('union');
@@ -84,29 +96,36 @@ function show(i) {
   document.getElementById('prev').disabled = (i === 0);
 }
 
-async function save() {
-  const t = tiles[idx];
-  const first = parseInt(document.getElementById('first').value, 10);
-  const second = parseInt(document.getElementById('second').value, 10);
-  const btn = document.getElementById('save');
-  btn.disabled = true; btn.textContent = 'Saving…';
+async function post(payload, btn, label) {
+  btn.disabled = true; const old = btn.textContent; btn.textContent = 'Saving…';
   try {
     const res = await fetch('/api/gt-audit', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        imageId: t.imageId, gtTileId: t.gtTileId,
-        first, second,
-        changed: (first !== t.gtFirst || second !== t.gtSecond),
-      }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error(`server ${res.status}`);
+    reviewed.add(tiles[idx].id);
     if (idx + 1 >= tiles.length) show_done();
     else show(idx + 1);
   } catch (e) {
     alert('Save failed: ' + e.message);
   } finally {
-    btn.disabled = false; btn.textContent = 'Save & Next →';
+    btn.disabled = false; btn.textContent = old;
   }
+}
+
+function save() {
+  const t = tiles[idx];
+  const first = parseInt(document.getElementById('first').value, 10);
+  const second = parseInt(document.getElementById('second').value, 10);
+  post({ imageId: t.imageId, gtTileId: t.gtTileId, first, second,
+         changed: (first !== t.gtFirst || second !== t.gtSecond) },
+       document.getElementById('save'));
+}
+
+function badCrop() {
+  const t = tiles[idx];
+  post({ imageId: t.imageId, gtTileId: t.gtTileId, badCrop: true },
+       document.getElementById('badcrop'));
 }
 
 function show_done() {
@@ -120,6 +139,7 @@ function show_done() {
 }
 
 document.getElementById('save').addEventListener('click', save);
+document.getElementById('badcrop').addEventListener('click', badCrop);
 document.getElementById('prev').addEventListener('click', () => { if (idx > 0) show(idx - 1); });
 load();
 </script>

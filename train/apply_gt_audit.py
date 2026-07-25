@@ -39,6 +39,8 @@ def main():
             print(f"WARN: {image_id} not in corpus, skipping")
             continue
         for tile_id, vals in tiles.items():
+            if vals.get("badCrop"):
+                continue  # garbage detection, never a GT edit
             first, second = int(vals["first"]), int(vals["second"])
             tile = next((t for t in rec["tiles"] if t["tileId"] == tile_id), None)
             if tile is None:

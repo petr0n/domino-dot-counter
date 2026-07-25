@@ -114,6 +114,16 @@ function gtAuditSavePlugin() {
     name: 'gt-audit-save',
     configureServer(server) {
       server.middlewares.use('/api/gt-audit', (req, res) => {
+        // GET returns the accumulated corrections so the tool can resume at
+        // the first un-reviewed candidate after a reload (no lost place).
+        if (req.method === 'GET') {
+          const store = fs.existsSync(GT_AUDIT_FILE)
+            ? fs.readFileSync(GT_AUDIT_FILE, 'utf8') : '{}';
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(store);
+          return;
+        }
         if (req.method !== 'POST') {
           res.statusCode = 405;
           res.end('Method not allowed');
@@ -123,7 +133,7 @@ function gtAuditSavePlugin() {
         req.on('data', chunk => { body += chunk; });
         req.on('end', () => {
           try {
-            const { imageId, gtTileId, first, second, changed } = JSON.parse(body);
+            const { imageId, gtTileId, first, second, changed, badCrop } = JSON.parse(body);
             if (!/^[A-Za-z0-9_.-]+$/.test(imageId) || !/^[A-Za-z0-9_.-]+$/.test(gtTileId)) {
               throw new Error('bad id');
             }
@@ -132,7 +142,12 @@ function gtAuditSavePlugin() {
               store = JSON.parse(fs.readFileSync(GT_AUDIT_FILE, 'utf8'));
             }
             store[imageId] = store[imageId] || {};
-            store[imageId][gtTileId] = { first, second, changed: !!changed };
+            // badCrop = the detection is garbage (two-tile / junk), NOT a real
+            // tile whose GT could be wrong -- recorded distinctly so it never
+            // edits ground truth and isn't conflated with a good tile.
+            store[imageId][gtTileId] = badCrop
+              ? { badCrop: true }
+              : { first, second, changed: !!changed };
             fs.writeFileSync(GT_AUDIT_FILE, JSON.stringify(store, null, 1));
             res.statusCode = 200;
             res.setHeader('Content-Type', 'application/json');
