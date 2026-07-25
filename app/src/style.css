@@ -97,6 +97,21 @@ body {
   text-align: center;
 }
 
+/* Capture guidance -- touching/tightly-packed tiles are the measured #1
+   miscount cause (bad pose-model corner prediction on tight seams), so
+   spacing tiles apart sidesteps the failure entirely. */
+.scan-hint {
+  width: 100%;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #fcd34d;
+  background: rgba(252, 211, 77, 0.1);
+  border: 1px solid rgba(252, 211, 77, 0.25);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
 /* Persistent cross-capture session counter -- stays visible above both
    the camera view and the review UI, so the running total is visible "as
    you go" from capture to capture, not just per-photo. */

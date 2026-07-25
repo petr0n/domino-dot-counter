@@ -23,6 +23,7 @@ app.innerHTML = `
     <div class="corner-bracket bottom-left"></div>
     <div class="corner-bracket bottom-right"></div>
   </div>
+  <div class="scan-hint" id="scan-hint">Leave a small gap between tiles — don't stack or touch them. Touching tiles are the #1 cause of miscounts.</div>
   <button class="capture-button" id="capture-btn" aria-label="Capture photo"></button>
   <label class="upload-fallback" id="upload-label" style="display:none">
     Camera unavailable — <input type="file" accept="image/*" id="upload-input" style="display:none" /> tap to upload a photo
@@ -43,6 +44,7 @@ const uploadInput = document.querySelector('#upload-input');
 const resultsEl = document.querySelector('#results');
 const statusEl = document.querySelector('#status');
 const sessionCounterEl = document.querySelector('#session-counter');
+const scanHint = document.querySelector('#scan-hint');
 
 // Reassigned each time setupCamera() runs (initial load and every "New
 // Scan") -- captureBtn's click listener is only attached once, so it
@@ -82,6 +84,7 @@ async function setupCamera() {
 // redesign), toggled together same as handleImageData does on the way in.
 async function resetToCamera() {
   cameraView.style.display = 'block';
+  scanHint.style.display = 'block';
   resultsEl.style.display = 'none';
   resultsEl.innerHTML = '';
   await setupCamera();
@@ -89,6 +92,7 @@ async function resetToCamera() {
 
 async function handleImageData(imageData, sourceBitmap) {
   cameraView.style.display = 'none';
+  scanHint.style.display = 'none';
   captureBtn.style.display = 'none';
   uploadLabel.style.display = 'none';
   resultsEl.style.display = 'none';
