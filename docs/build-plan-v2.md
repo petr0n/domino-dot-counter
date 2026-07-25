@@ -783,6 +783,48 @@ risk noted: 236 real among ~6900 synthetic (~3%) is the same ratio that may
 have muted earlier attempts, so upweighting the real crops is the obvious
 follow-up if a 1× mix doesn't move the orange/yellow miss rate.
 
+**RESOLUTION — sat_darken preprocessing fix wins once GT is corrected,
+2026-07-25.** The real-label fine-tune from the crops above ALSO regressed
+(0.9529), confirming fine-tuning from the converged checkpoint just doesn't
+help here. The fix that DID work is inference-time preprocessing:
+`sat_darken()` (predict.py) subtracts saturation from value so colored pips
+of any hue darken and pop against the white body — recovered all 26 missed
+orange/yellow pips on the 236-crop label set. Applied as a `--pip-detector-
+satdarken` UNION second pass (keep first pass, add only confident
+low-contrast recoveries).
+
+Crucially, this couldn't be *measured* at first: a GT audit
+(`gt-audit.html`, `prep_gt_audit.py`, `apply_gt_audit.py`) found the corpus
+ground truth itself undercounts low-contrast pips — model and annotator
+share the blind spot, scoring joint misses as "correct." After applying 4
+human-confirmed label corrections (all missed yellow/glare pips: 5/9→6/9,
+5/6→6/6, 9/1→7/1, 9/7→10/8), re-scored against the CORRECTED corpus:
+- baseline **0.9631** (down from an inflated 0.9695 on flawed GT)
+- **+ sat_darken fix 0.9695** (+0.64 over baseline)
+
+So the fix genuinely beats baseline; the earlier "net-neutral" reading was a
+flawed-GT artifact. Caveats: only 4 GT corrections (a floor — a fuller audit
+likely widens the gap), CIs overlap, and the union threshold (0.92) is not
+independently calibration-validated. Not yet ported to the browser scanner
+(`scanner/`) — the fix currently lives only in the Python eval path. Status:
+**pip reading considered in a good spot; focus shifts to tile geometry.**
+
+**Error decomposition, 2026-07-25 (points the next lever at corner
+precision, NOT pip reading).** Decomposing the fixed model's 24 remaining
+per-half errors (786 halves, corrected GT) by tile skew (opposite-side
+corner-keypoint asymmetry): clean tiles (<0.05) err at **1.2%**, mild
+(0.05–0.10) at 3.2%, skewed (>0.10) at **7.0%** — a ~6× monotonic gradient,
+with 20 of 24 errors on mild-or-skewed tiles (mean skew of error tiles 0.115
+vs 0.064 for correct). By pip value the errors are now FLAT (1–7%, dense
+10/11/12 no longer worst) — the sat_darken fix neutralized the yellow/dense
+problem, shifting the remaining errors from pip-reading to **tile geometry
+(the pose/keypoint detector, `runs/pose/touch`)**. Motivating math: getting
+skewed tiles to the clean-tile rate would save ~8 errors → ~0.98, clearing
+the 0.97 gate. Next lever: pose-model corner precision (more synthetic
+steep-angle/touching/skewed geometry, or two-stage keypoint refinement) —
+which also reduces the touching-tile bad-crop false detections seen in the
+GT audit.
+
 **Accuracy math — why review is load-bearing, not optional.** Exact-tile ≈
 (per-half)². At 0.97/half → ~0.94/tile. For a 7-tile hand, P(all correct) ≈
 0.94⁷ ≈ **0.65**. So even a strong model gets a full hand perfectly only ~2 of 3
