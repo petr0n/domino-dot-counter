@@ -4,6 +4,7 @@
 // design/design_handoff_tallybone/Tallybone Phase 1 Scanner.dc.html.
 import { domino } from '../components/domino.js';
 import { banner } from '../components/ui.js';
+import { tallyMark } from '../brand.js';
 import { html, el } from '../dom.js';
 
 const clamp = (n) => Math.max(0, Math.min(12, n));
@@ -26,6 +27,7 @@ export function renderReview({ tiles, photoBitmap, photoW, photoH, onSubmit, onB
     '<div class="tb-htitle"><div class="tb-hoverline">STEP 2 OF 2</div><div class="tb-htext">REVIEW YOUR BONES</div></div>' +
     '<div class="tb-hicon tb-hicon--q" style="border-color:var(--bone);color:var(--bone);">?</div></div>');
   if (onBack) header.querySelector('.tb-hicon--chev').addEventListener('click', onBack);
+  header.insertBefore(tallyMark(34), header.querySelector('.tb-htitle'));
   root.appendChild(header);
 
   const body = html('<div class="rev__body"></div>');

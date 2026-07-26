@@ -3,6 +3,7 @@
 // state and return DOM. Markup from the Tallybone Phase 2 Game design.
 import { domino } from '../components/domino.js';
 import { html, el } from '../dom.js';
+import { tallyMark } from '../brand.js';
 import { initials, seated, MAX_SEATS, SEAT_TOKENS } from '../game-state.js';
 import heroUrl from '../assets/home-hero.png';
 
@@ -73,6 +74,7 @@ export function renderRules({ onBack } = {}) {
   const root = html('<div class="screen screen--light"></div>');
   const header = html('<div style="background:var(--bone);border-bottom:var(--ol-base) solid var(--ink);padding:14px 20px;display:flex;align-items:center;gap:13px;flex:none;"></div>');
   header.appendChild(backChevron(false, onBack));
+  header.appendChild(tallyMark(36));
   header.appendChild(html('<div class="tb-htext" style="flex:1;">HOW TO PLAY</div>'));
   root.appendChild(header);
 
@@ -131,6 +133,7 @@ export function renderCreate({ game, onBack, onOpen, onNewCode, onCopy, onName }
   const root = html('<div class="screen screen--ink"></div>');
   const header = html('<div style="padding:16px 20px 0;display:flex;align-items:center;gap:14px;flex:none;"></div>');
   header.appendChild(backChevron(true, onBack));
+  header.appendChild(tallyMark(36));
   header.appendChild(html(
     '<div style="flex:1;display:flex;flex-direction:column;gap:1px;">' +
     '<div class="tb-hoverline">YOU\'RE THE MANAGER</div>' +
@@ -193,6 +196,7 @@ export function renderJoin({ game, onBack, onJoin } = {}) {
   const root = html('<div class="screen screen--light"></div>');
   const header = html('<div style="background:var(--bone);border-bottom:var(--ol-base) solid var(--ink);padding:14px 20px;display:flex;align-items:center;gap:14px;flex:none;"></div>');
   header.appendChild(backChevron(false, onBack));
+  header.appendChild(tallyMark(36));
   header.appendChild(html('<div class="tb-htext" style="flex:1;">JOIN A TABLE</div>'));
   root.appendChild(header);
 
@@ -289,6 +293,7 @@ export function renderLobby({ game, onBack, onStartRound, onCopy, onRemove } = {
   const root = html('<div class="screen screen--light"></div>');
   const header = html('<div style="background:var(--ink);color:var(--bone);padding:14px 20px 16px;display:flex;align-items:center;gap:13px;flex:none;"></div>');
   header.appendChild(backChevron(true, onBack));
+  header.appendChild(tallyMark(36));
   header.appendChild(html('<div style="flex:1;display:flex;flex-direction:column;gap:1px;"><div class="tb-hoverline">WAITING ROOM</div><div class="tb-htext" style="color:var(--bone);">THE TABLE</div></div>'));
   root.appendChild(header);
 

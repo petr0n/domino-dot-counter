@@ -17,6 +17,7 @@ import { renderDenied, renderEmpty, renderUnavailable } from './screens/fallback
 import { renderHome, renderRules, renderCreate, renderJoin, renderLobby } from './screens/game-setup.js';
 import { renderRound, renderSubmit, renderStandings, renderManager, renderOver } from './screens/game-play.js';
 import { createGame, mintCode } from './game-state.js';
+import { brandLockup } from './brand.js';
 import { html } from './dom.js';
 
 const CONFIDENCE_OK = 0.85;
@@ -62,7 +63,10 @@ function copyCode(reenter) {
   };
 }
 function bootNode(msg) {
-  return html(`<div class="tb-boot"><div class="tb-boot__sub">TALLYBONE</div><div class="tb-boot__title">${msg}</div></div>`);
+  const node = html('<div class="tb-boot"></div>');
+  node.appendChild(brandLockup({ markHeight: 120, onDark: true }));
+  node.appendChild(html(`<div class="tb-boot__title" style="font-size:18px;margin-top:4px;">${msg}</div>`));
+  return node;
 }
 function errorBoot() {
   return html('<div class="tb-boot"><div class="tb-boot__title">SCANNER FAILED TO LOAD</div>' +

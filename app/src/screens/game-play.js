@@ -3,6 +3,7 @@
 // Phase 2 Game design; derived data from game-state.js.
 import { domino } from '../components/domino.js';
 import { html, el } from '../dom.js';
+import { tallyMark } from '../brand.js';
 import { initials, seated, scoredPlayers, ranked, finalRanked, doubleForRound, SEAT_TOKENS } from '../game-state.js';
 
 const NUM_WORD = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE'];
@@ -15,14 +16,16 @@ function backChevron(dark, onBack) {
   return c;
 }
 function darkHeader(overline, title, onBack) {
-  const h = html('<div style="background:var(--ink);color:var(--bone);padding:14px 20px 16px;display:flex;align-items:center;gap:13px;flex:none;"></div>');
+  const h = html('<div style="background:var(--ink);color:var(--bone);padding:14px 20px 16px;display:flex;align-items:center;gap:12px;flex:none;"></div>');
   h.appendChild(backChevron(true, onBack));
+  h.appendChild(tallyMark(36));
   h.appendChild(html(`<div style="flex:1;display:flex;flex-direction:column;gap:1px;"><div class="tb-hoverline">${overline}</div><div class="tb-htext" style="color:var(--bone);">${title}</div></div>`));
   return h;
 }
 function lightHeader(overline, title, onBack) {
-  const h = html('<div style="background:var(--bone);border-bottom:var(--ol-base) solid var(--ink);padding:14px 20px;display:flex;align-items:center;gap:13px;flex:none;"></div>');
+  const h = html('<div style="background:var(--bone);border-bottom:var(--ol-base) solid var(--ink);padding:14px 20px;display:flex;align-items:center;gap:12px;flex:none;"></div>');
   h.appendChild(backChevron(false, onBack));
+  h.appendChild(tallyMark(36));
   h.appendChild(html(
     `<div style="flex:1;display:flex;flex-direction:column;gap:1px;">${overline ? `<div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.2em;color:var(--secondary-light-1);">${overline}</div>` : ''}<div class="tb-htext">${title}</div></div>`));
   return h;
@@ -215,6 +218,7 @@ export function renderOver({ game, onRunItBack, onHome } = {}) {
   const winner = rows[0];
   const root = html('<div class="screen screen--ink"></div>');
   const top = html('<div style="flex:none;padding:26px 20px 0;display:flex;flex-direction:column;align-items:center;gap:14px;"></div>');
+  top.appendChild(tallyMark(46));
   top.appendChild(html('<div style="font-family:var(--font-mono);font-size:11.5px;letter-spacing:0.24em;color:var(--sky);">TABLE ' + game.code + ' · ' + game.roundNum + (game.roundNum === 1 ? ' ROUND PLAYED' : ' ROUNDS PLAYED') + '</div>'));
   top.appendChild(html('<div style="font-family:var(--font-display);font-size:52px;line-height:0.9;color:var(--bone);letter-spacing:0.02em;">GAME OVER</div>'));
   root.appendChild(top);

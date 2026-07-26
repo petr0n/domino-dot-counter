@@ -3,6 +3,7 @@
 // Per the M3-2 decisions: no live in-frame count, and the upload affordance
 // only appears when ENABLE_UPLOAD_FALLBACK is on (camera is required by default).
 import { html } from '../dom.js';
+import { tallyMark } from '../brand.js';
 
 export function renderCapture({ onShutter, onHelp, onUpload, onBack } = {}) {
   const root = html('<div class="cap"></div>');
@@ -23,6 +24,7 @@ export function renderCapture({ onShutter, onHelp, onUpload, onBack } = {}) {
     back.addEventListener('click', onBack);
     header.appendChild(back);
   }
+  header.appendChild(tallyMark(34));
   header.appendChild(html(
     '<div class="tb-htitle">' +
     '<div class="tb-hoverline">STEP 1 OF 2</div>' +

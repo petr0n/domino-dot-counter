@@ -4,21 +4,24 @@
 // (manual entry), the same UI used to correct a scan.
 import { html } from '../dom.js';
 import { button } from '../components/ui.js';
+import { tallyMark } from '../brand.js';
 
-// dark header (icon + title only) used on the ink denied screen
+// dark header (icon + mark + title) used on the ink denied screen
 function darkHeaderBare(title) {
-  return html(
-    '<div style="padding:16px 20px 0;display:flex;align-items:center;gap:14px;">' +
-    '<div class="tb-hicon tb-hicon--chev">‹</div>' +
-    `<div class="tb-htext" style="flex:1;color:var(--bone);">${title}</div></div>`);
+  const h = html('<div style="padding:16px 20px 0;display:flex;align-items:center;gap:12px;"></div>');
+  h.appendChild(html('<div class="tb-hicon tb-hicon--chev">‹</div>'));
+  h.appendChild(tallyMark(36));
+  h.appendChild(html(`<div class="tb-htext" style="flex:1;color:var(--bone);">${title}</div>`));
+  return h;
 }
 // light header used on empty / unavailable
 function lightHeader(title, onBack) {
-  const h = html(
-    '<div style="background:var(--bone);border-bottom:var(--ol-base) solid var(--ink);padding:14px 20px;display:flex;align-items:center;gap:14px;">' +
-    '<div class="tb-hicon tb-hicon--chev tb-press" style="border-color:var(--ink);color:var(--ink);">‹</div>' +
-    `<div class="tb-htext" style="flex:1;">${title}</div></div>`);
-  if (onBack) h.querySelector('.tb-hicon--chev').addEventListener('click', onBack);
+  const h = html('<div style="background:var(--bone);border-bottom:var(--ol-base) solid var(--ink);padding:14px 20px;display:flex;align-items:center;gap:12px;"></div>');
+  const chev = html('<div class="tb-hicon tb-hicon--chev tb-press" style="border-color:var(--ink);color:var(--ink);">‹</div>');
+  if (onBack) chev.addEventListener('click', onBack);
+  h.appendChild(chev);
+  h.appendChild(tallyMark(36));
+  h.appendChild(html(`<div class="tb-htext" style="flex:1;">${title}</div>`));
   return h;
 }
 
