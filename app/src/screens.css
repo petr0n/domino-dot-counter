@@ -7,6 +7,7 @@
 @keyframes tb-sweep   { 0% { background-position: 0 0; } 100% { background-position: 45.2548px 0; } }
 @keyframes tb-scanline{ 0% { top: 4%; } 50% { top: 92%; } 100% { top: 4%; } }
 @keyframes tb-blink   { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes tb-bob     { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-10px) rotate(4deg); } }
 
 .screen {
   position: absolute;

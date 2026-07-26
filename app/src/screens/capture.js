@@ -4,7 +4,7 @@
 // only appears when ENABLE_UPLOAD_FALLBACK is on (camera is required by default).
 import { html } from '../dom.js';
 
-export function renderCapture({ onShutter, onHelp, onUpload } = {}) {
+export function renderCapture({ onShutter, onHelp, onUpload, onBack } = {}) {
   const root = html('<div class="cap"></div>');
 
   const video = html('<video class="cap__video" autoplay playsinline muted></video>');
@@ -17,13 +17,19 @@ export function renderCapture({ onShutter, onHelp, onUpload } = {}) {
     '<div class="cap__bracket cap__bracket--bl"></div>' +
     '<div class="cap__bracket cap__bracket--br"></div></div>'));
 
-  const header = html(
-    '<div class="cap__header">' +
+  const header = html('<div class="cap__header"></div>');
+  if (onBack) {
+    const back = html('<div class="tb-hicon tb-hicon--chev tb-press">‹</div>');
+    back.addEventListener('click', onBack);
+    header.appendChild(back);
+  }
+  header.appendChild(html(
     '<div class="tb-htitle">' +
     '<div class="tb-hoverline">STEP 1 OF 2</div>' +
-    '<div class="tb-htext">SCAN YOUR TILES</div></div>' +
-    '<div class="tb-hicon tb-hicon--q tb-press">?</div></div>');
-  if (onHelp) header.querySelector('.tb-hicon--q').addEventListener('click', onHelp);
+    '<div class="tb-htext">SCAN YOUR TILES</div></div>'));
+  const helpBtn = html('<div class="tb-hicon tb-hicon--q tb-press">?</div>');
+  if (onHelp) helpBtn.addEventListener('click', onHelp);
+  header.appendChild(helpBtn);
   root.appendChild(header);
 
   root.appendChild(html(

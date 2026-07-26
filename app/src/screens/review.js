@@ -191,7 +191,7 @@ export function renderReview({ tiles, photoBitmap, photoW, photoH, onSubmit, onB
         `<span class="tb-btn__icon">!</span>Fix ${d.dupTiles.length} twins first</button>`));
     } else {
       const submit = html(`<button type="button" class="tb-btn tb-btn--primary tb-press">Submit ${d.total} points</button>`);
-      submit.addEventListener('click', () => onSubmit && onSubmit(d.total));
+      submit.addEventListener('click', () => onSubmit && onSubmit(d.total, d.live.map((t) => ({ a: t.a, b: t.b }))));
       footer.appendChild(submit);
     }
   }
