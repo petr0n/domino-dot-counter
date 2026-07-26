@@ -15,8 +15,8 @@ import { renderReview } from './screens/review.js';
 import { renderSubmitted } from './screens/submitted.js';
 import { renderDenied, renderEmpty, renderUnavailable } from './screens/fallback.js';
 import { renderHome, renderRules, renderCreate, renderJoin, renderLobby } from './screens/game-setup.js';
-import { renderRound, renderSubmit, renderStandings, renderManager, renderOver } from './screens/game-play.js';
-import { createGame, mintCode } from './game-state.js';
+import { renderRound, renderSubmit, renderStandings, renderManager, renderOver, renderPickDouble } from './screens/game-play.js';
+import { createGame, mintCode, suggestedNextDouble } from './game-state.js';
 import { brandLockup } from './brand.js';
 import { html } from './dom.js';
 
@@ -142,7 +142,7 @@ function enterStandings() {
     game,
     onBack: enterRound,
     onManager: enterManager,
-    onStartNext: () => { game.roundNum += 1; enterRound(); },
+    onStartNext: () => enterPickDouble(enterStandings),
     onDetail: () => enterGameSubmit(lastScan ? lastScan.tiles : null),
   }));
 }
@@ -150,16 +150,25 @@ function enterManager() {
   mount(renderManager({
     game,
     onBack: enterStandings,
-    onStartNext: () => { game.roundNum += 1; enterRound(); },
+    onStartNext: () => enterPickDouble(enterManager),
     onReopen: enterRound,
     onRemove: (name) => { removePlayer(name); enterManager(); },
     onCallGame: enterOver,
   }));
 }
+// Manager picks the next round's starting double (defaults to the step-down).
+function enterPickDouble(returnTo) {
+  mount(renderPickDouble({
+    game,
+    suggested: suggestedNextDouble(game),
+    onBack: returnTo,
+    onConfirm: (d) => { game.currentDouble = d; game.roundNum += 1; enterRound(); },
+  }));
+}
 function enterOver() {
   mount(renderOver({
     game,
-    onRunItBack: () => { game.roundNum = 1; enterLobby(); },
+    onRunItBack: () => { game.roundNum = 1; game.currentDouble = 12; enterLobby(); },
     onHome: () => { game = createGame(); enterHome(); },
   }));
 }

@@ -93,7 +93,7 @@ export function renderRules({ onBack } = {}) {
     `<div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:28px;height:28px;flex:none;border-radius:50%;background:var(--sky);border:2.5px solid var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:15px;">${i + 1}</div><div style="font-size:14.5px;line-height:1.5;padding-top:3px;">${s}</div></div>`)));
   body.appendChild(roundCard);
 
-  const walkCard = html('<div style="background:var(--bone);border:var(--ol-base) solid var(--ink);border-radius:16px;box-shadow:var(--shadow-raised);padding:18px;display:flex;flex-direction:column;gap:14px;"><div style="font-family:var(--font-display);font-size:21px;">THE DOUBLE WALKS</div></div>');
+  const walkCard = html('<div style="background:var(--bone);border:var(--ol-base) solid var(--ink);border-radius:16px;box-shadow:var(--shadow-raised);padding:18px;display:flex;flex-direction:column;gap:14px;"><div style="font-family:var(--font-display);font-size:21px;">THE STARTING DOUBLE</div></div>');
   const walkRow = html('<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"></div>');
   [[12, 'R1'], [11, 'R2'], [10, 'R3'], [0, 'R13']].forEach(([n, r], idx) => {
     const cell = el('div'); cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:6px;';
@@ -103,7 +103,7 @@ export function renderRules({ onBack } = {}) {
     if (idx < 3) walkRow.appendChild(html(`<div style="font-family:var(--font-display);font-size:22px;color:var(--disabled-text);">${idx < 2 ? '›' : '…'}</div>`));
   });
   walkCard.appendChild(walkRow);
-  walkCard.appendChild(html('<div style="font-size:14.5px;line-height:1.5;">Round one opens on double twelve and steps down one every round to double blank — then back up. Thirteen rounds down, thirteen back if you\'ve got the night for it.</div>'));
+  walkCard.appendChild(html('<div style="font-size:14.5px;line-height:1.5;">Round one opens on double twelve. After that the <strong>manager picks each round\'s double</strong> — usually the next one down, but you open on whichever double a player is still holding.</div>'));
   body.appendChild(walkCard);
 
   const worthCard = html('<div style="background:var(--bone);border:var(--ol-base) solid var(--ink);border-radius:16px;box-shadow:var(--shadow-raised);padding:18px;display:flex;flex-direction:column;gap:11px;"><div style="font-family:var(--font-display);font-size:21px;">WHAT A BONE IS WORTH</div></div>');

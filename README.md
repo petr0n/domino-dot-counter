@@ -21,17 +21,10 @@ A companion scoring app for Mexican Train Dominoes. Keep track of scores across 
 
 ## Round Structure
 
-Each round starts with a specific double placed in the center hub. The starting double progresses through the full double-12 set and back:
-
-| Rounds | Starting Double |
-|--------|----------------|
-| 1      | 0/0            |
-| 2      | 1/1            |
-| ...    | ...            |
-| 13     | 12/12          |
-| 14     | 12/12          |
-| ...    | ...            |
-| 26     | 0/0            |
+Round 1 always opens on **12/12**. After that the **manager chooses each round's
+starting double** — you open on whichever double a player is still holding, not a
+fixed sequence. The app suggests the next step-down (12/12 → 11/11 → …) as the
+default, but the manager can pick any double from 0/0 to 12/12.
 
 The app tracks which round you're on and displays the current starting double so your physical game stays in sync.
 

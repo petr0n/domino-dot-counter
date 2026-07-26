@@ -18,10 +18,12 @@ export function initials(name) {
   return (name || '').slice(0, 2).toUpperCase();
 }
 
-// Round 1 opens on double-twelve and walks down (12/12 → 0/0), per the game
-// rules (README round structure).
-export function doubleForRound(n) {
-  return Math.max(0, 12 - (n - 1));
+// Round 1 opens on double-twelve. After that the manager CHOOSES the next
+// round's starting double (whatever double is in a player's hand) — it is no
+// longer a fixed step-down. This is the suggested default in the picker: one
+// below the current (and back up to 1 after double-blank).
+export function suggestedNextDouble(game) {
+  return game.currentDouble > 0 ? game.currentDouble - 1 : 1;
 }
 
 export function createGame() {
@@ -32,6 +34,7 @@ export function createGame() {
     entry: '',
     copied: false,
     roundNum: 1,
+    currentDouble: 12, // round 1 opens on 12/12; the manager picks it thereafter
     players: [
       { name: 'Rosa', manager: true, you: true },
       { name: 'Dee' },

@@ -4,7 +4,7 @@
 import { domino } from '../components/domino.js';
 import { html, el } from '../dom.js';
 import { tallyMark } from '../brand.js';
-import { initials, seated, scoredPlayers, ranked, finalRanked, doubleForRound, SEAT_TOKENS } from '../game-state.js';
+import { initials, seated, scoredPlayers, ranked, finalRanked, SEAT_TOKENS } from '../game-state.js';
 
 const NUM_WORD = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE'];
 
@@ -33,7 +33,7 @@ function lightHeader(overline, title, onBack) {
 
 // 10 · Round
 export function renderRound({ game, onBack, onScan, onWin, onScores } = {}) {
-  const dn = doubleForRound(game.roundNum);
+  const dn = game.currentDouble;
   const root = html('<div class="screen screen--light"></div>');
   const header = lightHeader(`TABLE ${game.code}`, `ROUND ${game.roundNum}`, onBack);
   const scores = html('<div class="tb-press" style="cursor:pointer;font-weight:700;font-size:14px;border-bottom:2.5px solid var(--ink);">Scores</div>');
@@ -44,10 +44,9 @@ export function renderRound({ game, onBack, onScan, onWin, onScores } = {}) {
   const body = html('<div style="flex:1;overflow:auto;padding:22px 20px 20px;display:flex;flex-direction:column;align-items:center;gap:18px;"></div>');
   body.appendChild(html('<div style="font-family:var(--font-mono);font-size:11.5px;letter-spacing:0.22em;color:var(--secondary-light-1);text-align:center;">STARTING DOUBLE</div>'));
   body.appendChild(domino({ a: dn, b: dn, size: 104, vertical: false }));
-  const next = dn > 0 ? `${dn - 1} / ${dn - 1}` : 'back up to 1 / 1';
   body.appendChild(html(
     `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:-6px;"><div style="font-family:var(--font-display);font-size:30px;letter-spacing:0.03em;">DOUBLE ${NUM_WORD[dn]}</div>` +
-    `<div style="font-family:var(--font-mono);font-size:13px;color:var(--secondary-light-1);">${dn} / ${dn} · the walk steps to ${next} next round</div></div>`));
+    `<div style="font-family:var(--font-mono);font-size:13px;color:var(--secondary-light-1);">${dn} / ${dn} · the manager sets the next double</div></div>`));
   body.appendChild(html('<div style="font-size:15px;line-height:1.5;text-align:center;color:var(--secondary-light-2);max-width:290px;">Play it down and run your train. When somebody goes out, the round\'s over.</div>'));
 
   const statusBlock = html('<div style="width:100%;display:flex;flex-direction:column;gap:9px;margin-top:4px;"><div style="font-family:var(--font-mono);font-size:11px;letter-spacing:0.2em;color:var(--secondary-light-1);">EVERYONE ELSE</div></div>');
@@ -246,5 +245,46 @@ export function renderOver({ game, onRunItBack, onHome } = {}) {
   home.addEventListener('click', onHome);
   foot.append(again, home);
   root.appendChild(foot);
+  return root;
+}
+
+// Choose-the-next-double picker (manager only). Pre-selects the suggested
+// step-down but any 0–12 double can be picked (open on whatever's in a hand).
+export function renderPickDouble({ game, suggested, onBack, onConfirm } = {}) {
+  const nextRound = game.roundNum + 1;
+  let selected = suggested ?? 0;
+
+  const root = html('<div class="screen screen--light"></div>');
+  root.appendChild(lightHeader(`ROUND ${nextRound}`, 'CHOOSE THE DOUBLE', onBack));
+
+  const body = html('<div style="flex:1;overflow:auto;padding:18px 20px 20px;display:flex;flex-direction:column;gap:16px;"></div>');
+  body.appendChild(html(
+    `<div style="font-size:14.5px;line-height:1.5;color:var(--secondary-light-2);">Usually you'd step down to <strong>${suggested} / ${suggested}</strong> — but open on whichever double someone's holding. Tap to pick.</div>`));
+  const grid = html('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:12px;"></div>');
+  body.appendChild(grid);
+  root.appendChild(body);
+
+  const foot = html('<div style="flex:none;background:var(--bone);border-top:var(--ol-base) solid var(--ink);padding:16px 20px 30px;display:flex;flex-direction:column;gap:10px;"></div>');
+  const btnSlot = el('div');
+  foot.appendChild(btnSlot);
+  root.appendChild(foot);
+
+  function refresh() {
+    grid.replaceChildren(...Array.from({ length: 13 }, (_, d) => {
+      const isSel = d === selected;
+      const isSug = d === suggested;
+      const cell = el('div', 'tb-press');
+      cell.style.cssText = `display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border:${isSel ? 4 : 3}px solid ${isSel ? 'var(--sky)' : 'var(--ink)'};border-radius:14px;background:var(--bone);box-shadow:${isSel ? 'var(--shadow-raised)' : 'none'};cursor:pointer;`;
+      cell.appendChild(domino({ a: d, b: d, size: 34 }));
+      cell.appendChild(html(`<div style="font-family:var(--font-mono);font-size:11px;">${d} / ${d}</div>`));
+      if (isSug) cell.appendChild(html('<div style="font-family:var(--font-mono);font-size:8.5px;letter-spacing:0.12em;color:var(--link);">SUGGESTED</div>'));
+      cell.addEventListener('click', () => { selected = d; refresh(); });
+      return cell;
+    }));
+    const btn = html(`<button type="button" class="tb-btn tb-btn--primary tb-press" style="height:58px;">Start round ${nextRound} on ${selected} / ${selected}</button>`);
+    btn.addEventListener('click', () => onConfirm(selected));
+    btnSlot.replaceChildren(btn);
+  }
+  refresh();
   return root;
 }
