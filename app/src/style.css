@@ -1,259 +1,58 @@
+/* Tallybone global shell. Screen- and component-specific styles are added by
+   their own tasks; this file holds only the reset, the textured app frame, and
+   shared utilities. Design source: design/design_handoff_tallybone/. */
+
+@import './tokens.css';
+
 * { margin: 0; padding: 0; box-sizing: border-box; }
-html {
-  height: 100vh;  /* fallback for browsers without dvh support */
-  height: 100dvh; /* dynamic viewport height -- tracks the REAL visible
-                     area as the mobile browser's address bar/toolbar
-                     shows and hides, unlike 100vh (which mobile Chrome
-                     sizes against the LARGEST possible viewport, address
-                     bar collapsed, regardless of what's actually
-                     visible). */
-}
+
+html { height: 100%; }
+
 body {
-  height: 100%;
-  background: #111;
-  color: #fff;
-  font-family: sans-serif;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 16px;
-  overflow-y: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  /* Concrete plaster under every light screen — the app never shows flat
+     concrete. Dark/ink screens paint over it with their own background. */
+  background-color: var(--concrete);
+  background-image: url('./assets/app-bg.png');
+  background-size: cover;
+  background-position: center;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
+/* Single fixed-width phone column; larger screens get extra height, never
+   extra columns (per the design's responsive rule). */
 #app {
   width: 100%;
-  max-width: 480px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-}
-
-/* Bounded capture card -- not full-bleed. A fixed aspect ratio keeps the
-   card a predictable size regardless of viewport height, so UI below it
-   (capture button, results) stays on-screen without the vh/dvh
-   full-screen-overlay problems a full-bleed layout had. */
-.camera-view {
+  max-width: 430px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
   position: relative;
-  width: 100%;
-  aspect-ratio: 3 / 4;
-  border-radius: 16px;
-  overflow: hidden;
-  background: #000;
-}
-
-.camera-view video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* Inner dashed guide -- this IS the actual crop boundary now (not just a
-   visual suggestion): background clutter at the frame's edges was
-   producing false-positive detections, so capture crops to this box.
-   inset is set from JS (main.js, camera.js's GUIDE_INSET_FRAC) so the
-   visible guide and the real crop can never drift apart -- the 6% below
-   is just a pre-JS fallback, not the source of truth. */
-.inner-guide {
-  position: absolute;
-  inset: 6%;
-  border: 2px dashed rgba(255, 255, 255, 0.6);
-  border-radius: 8px;
-  pointer-events: none;
-}
-
-/* Corner-bracket framing guide -- a visual "aim here" cue, deliberately NOT
-   a hard crop boundary, since one photo can capture many tiles anywhere in
-   frame. */
-.corner-bracket {
-  position: absolute;
-  width: 26px;
-  height: 26px;
-  border: 3px solid #fff;
-  opacity: 0.85;
-}
-.corner-bracket.top-left     { top: 14px; left: 14px; border-right: none; border-bottom: none; border-radius: 4px 0 0 0; }
-.corner-bracket.top-right    { top: 14px; right: 14px; border-left: none; border-bottom: none; border-radius: 0 4px 0 0; }
-.corner-bracket.bottom-left  { bottom: 14px; left: 14px; border-right: none; border-top: none; border-radius: 0 0 0 4px; }
-.corner-bracket.bottom-right { bottom: 14px; right: 14px; border-left: none; border-top: none; border-radius: 0 0 4px 0; }
-
-/* Capture button + upload fallback now sit BELOW the bounded card as
-   normal flow elements, not overlaid on top of it. */
-.capture-button {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: #fff;
-  border: 3px solid rgba(255, 255, 255, 0.4);
-  cursor: pointer;
-}
-
-.upload-fallback {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-size: 14px;
-  text-align: center;
-}
-
-/* Capture guidance -- touching/tightly-packed tiles are the measured #1
-   miscount cause (bad pose-model corner prediction on tight seams), so
-   spacing tiles apart sidesteps the failure entirely. */
-.scan-hint {
-  width: 100%;
-  text-align: center;
-  font-size: 13px;
-  line-height: 1.4;
-  color: #fcd34d;
-  background: rgba(252, 211, 77, 0.1);
-  border: 1px solid rgba(252, 211, 77, 0.25);
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-
-/* Persistent cross-capture session counter -- stays visible above both
-   the camera view and the review UI, so the running total is visible "as
-   you go" from capture to capture, not just per-photo. */
-.session-counter {
-  width: 100%;
-  text-align: center;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: rgba(255, 255, 255, 0.85);
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-
-/* Hand-scan review UI: a horizontally wrapping grid of compact cards
-   (cropped thumbnail + editable first/second inputs + a confidence flag)
-   instead of one full-width row per tile -- keeps the page from growing
-   very tall on multi-tile photos. */
-.review-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  width: 100%;
-  justify-content: center;
-}
-
-.review-card {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 148px;
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 10px;
-  padding: 8px;
-  position: relative;
-  transition: opacity 0.15s ease;
-}
-.review-card.is-not-tile {
-  opacity: 0.45;
+  /* iOS safe areas — the bottom action bar clears the home indicator. */
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
-.tile-thumb {
-  border-radius: 6px;
-  width: 128px;
-  height: 64px;
+/* --- shared utilities --- */
+
+/* The entire Tallybone press animation: the element slides into its own hard
+   ink shadow, which goes to zero. No opacity/scale/ripple. */
+.tb-press { transition: transform 0.04s ease, box-shadow 0.04s ease; }
+.tb-press:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 var(--ink) !important;
 }
 
-.review-inputs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+/* Halftone dot fringe — stands in for gradients (under tiles, behind scan). */
+.tb-halftone {
+  background-image: var(--halftone);
+  background-size: var(--halftone-size);
 }
 
-.review-inputs input {
-  width: 34px;
-  font-size: 15px;
-  text-align: center;
-  padding: 5px 2px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(0, 0, 0, 0.3);
-  color: #fff;
-}
-
-.review-sep {
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 13px;
-}
-
-.review-flag {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  font-size: 14px;
-  font-weight: bold;
-}
-.review-flag.ok { color: #4ade80; }
-.review-flag.check { color: #fb923c; }
-
-.not-tile-btn {
-  font-family: inherit;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.6);
-  background: none;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 6px;
-  padding: 3px 8px;
-  cursor: pointer;
-}
-
-/* Impossible-duplicate warning: a real set has no repeat tiles, so a
-   duplicate identity is a guaranteed misread. */
-.review-card.is-duplicate { outline: 2px solid #fb923c; outline-offset: -2px; }
-.dup-warning {
-  font-size: 11px;
-  color: #fb923c;
-  text-align: center;
-  line-height: 1.3;
-}
-.is-not-tile .not-tile-btn {
-  color: #f87171;
-  border-color: #f87171;
-}
-
-.review-total {
-  font-size: 15px;
-  color: rgba(255, 255, 255, 0.8);
-  padding: 4px 2px;
-}
-
-.review-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-}
-
-.saved-label {
-  text-align: center;
-  font-size: 15px;
-  font-weight: 600;
-  color: #4ade80;
-}
-
-.submit-btn {
-  width: 100%;
-  padding: 14px;
-  border-radius: 10px;
-  border: none;
-  background: #6ea8fe;
-  color: #111;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.submit-btn:disabled {
-  background: #4ade80;
-  cursor: default;
-}
-.submit-btn.secondary {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-}
+/* Screaming-fast tap on mobile (no 300ms delay), no text selection on chrome. */
+button, .tb-press { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }

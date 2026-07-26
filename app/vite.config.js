@@ -167,6 +167,17 @@ export default defineConfig(({ command }) => ({
   // GitHub Pages serves this app from /domino-counter-app/, not root --
   // local dev keeps base '/' so the LAN-served dev server is unaffected.
   base: command === 'build' ? '/domino-counter-app/' : '/',
+  // Multi-page build: the product app (index.html) plus the dev-only
+  // component gallery (gallery.html) so the visual system can be reviewed on
+  // the deployed Pages site, not just a LAN dev server.
+  build: {
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        gallery: path.resolve(__dirname, 'gallery.html'),
+      },
+    },
+  },
   plugins: [basicSsl({ name: 'domino-scanner-dev', ttlDays: 30 }),
             handscanSavePlugin(), pipLabelSavePlugin(), gtAuditSavePlugin()],
   server: {
