@@ -33,6 +33,11 @@ def main():
     ap.add_argument("--lr0", type=float, default=None)
     ap.add_argument("--warmup-epochs", type=float, default=None)
     ap.add_argument("--optimizer", default=None)
+    # Early-stop patience: stop when val hasn't improved for N epochs (best.pt
+    # keeps the optimum). Ultralytics' default (100) never fires under an
+    # epochs<=100 budget; set this to cap wasted epochs AND MPS-crash exposure
+    # on long fresh-from-base runs.
+    ap.add_argument("--patience", type=int, default=None)
     args = ap.parse_args()
 
     extra = {}
@@ -42,6 +47,8 @@ def main():
         extra["warmup_epochs"] = args.warmup_epochs
     if args.optimizer is not None:
         extra["optimizer"] = args.optimizer
+    if args.patience is not None:
+        extra["patience"] = args.patience
 
     model = YOLO(args.model)
     model.train(

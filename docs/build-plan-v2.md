@@ -825,6 +825,81 @@ steep-angle/touching/skewed geometry, or two-stage keypoint refinement) —
 which also reduces the touching-tile bad-crop false detections seen in the
 GT audit.
 
+**Touching-heavy pose fine-tune (`touch3`) — right direction, over-specialized,
+NOT shipped, 2026-07-25.** Acted on the lever above: improved the compositor's
+`_touching_quad` to add per-corner perspective jitter (idealized rectangles
+before), generated a touching-heavy synthetic set (`synth_touch3`, 2700/300,
+`--touch-frac 0.5`), and fine-tuned production `runs/pose/touch` on it
+(20 epochs, AdamW, lr0 1e-3, no warmup, winding-safe augs) → `runs/pose/touch3`.
+Validated on BOTH the corpus and the 18 tight-packed hand-scan photos the user
+shot for exactly this (`eval/handscan_captures/2026-07-25T19-*`, corrected pip
+values as GT, per-half scored via `score.py`), pip config held at production
+(`pipdet_hn` + `--pip-detector-satdarken`); baseline `touch` re-run in the same
+session reproduced 0.9695 exactly, so the comparison is clean:
+
+| metric (per-half) | corpus n=788 | tight-packed n=218 |
+| --- | --- | --- |
+| `touch` (prod) | **0.9695** | 0.9587 |
+| `touch3` | 0.9530 | **0.9679** |
+| Δ | **−0.0165** ❌ | **+0.0092** ✅ |
+
+touch3 also lifted tight-packed identity 0.9358→0.9541, but regressed the corpus
+across the board (identity 0.9517→0.9239, det-precision 0.9313→0.8955 / 29→46
+FPs, hand-MAE 1.01→1.74). The corpus loss (−1.65pt on the primary gate, 788
+halves) outweighs the tight-packed gain (+0.92pt, 218 halves); CIs overlap so
+neither delta is individually significant. Verdict: the touching/skew-geometry
+lever genuinely helps its target failure mode, but `--touch-frac 0.5` fine-tuned
+from the converged checkpoint over-specializes — classic distribution shift.
+**Production stays `runs/pose/touch`.** Next: DILUTE, don't over-fit — retrain
+with touching-heavy scenes *mixed into* the general synthetic distribution
+(low touch-frac ~0.15–0.25, or blend `synth_touch3` into the general set),
+and/or move less (lower lr / fewer epochs / frozen backbone) so tight-tile
+robustness is gained without abandoning the well-spaced case. The improved
+`_touching_quad` compositor perspective is a keeper regardless.
+
+*Ready-to-run next experiment (diluted mix — pick up cold, no re-derivation).*
+Generate a diluted set (same assets as `synth_touch3`, only `--touch-frac`
+lowered 0.5→0.2), then retrain **fresh from the base pose weights** (not a
+second fine-tune of the already-fine-tuned `touch`), then validate exactly as
+touch3 was:
+
+```sh
+# 1) diluted synthetic set (~3000 imgs, 20% touching vs 50%)
+PYTHONPATH=train .venv/bin/python train/generate.py \
+  --num 3000 --out train/data/synth_touch_dilute \
+  --backgrounds train/data/backgrounds --faces train/data/face_crops \
+  --touch-frac 0.2 --preview 10   # --faces wants the LABELED sprite dir
+                                   # (face_crops/ has labels.json; source_faces/ does not)
+# 2) train fresh from base (winding-safe augs pinned inside train_m0.py)
+caffeinate -i .venv/bin/python train/train_m0.py \
+  --data train/data/synth_touch_dilute/dataset.yaml --model yolo11n-pose.pt \
+  --epochs 100 --device mps --name touch_dilute
+# 3) validate: corpus (no-regression gate) AND the 18 tight-packed photos
+#    (eval/handscan_captures/2026-07-25T19-*), pip cfg held at production.
+#    Compare per-half vs touch=0.9695(corpus)/0.9587(tight). Ship only if
+#    corpus >= 0.9695 AND tight improves. Baseline re-run in-session for drift.
+```
+Success bar: matches/beats `touch` on the corpus while lifting tight-packed —
+anything that regresses the 0.9695 gate is rejected like touch3 was.
+
+*Attempt outcome, 2026-07-26 — fresh-from-base FAILED (undertrained; MPS can't
+finish the run).* Ran the recipe above (`touch_dilute`, touch-frac 0.2, fresh
+from `yolo11n-pose.pt`). The initial MPS run throttled badly (~14 h for 20
+epochs) then got SIGKILLed (exit 137, memory) at epoch ~20; auto-resume came
+back with degraded metrics. The saved epoch-19 `best.pt` looked excellent on
+SYNTHETIC val (pose mAP50 0.987, box recall 0.999) but collapsed on the real
+gate: corpus per-half **0.9057** (−6.4 vs `touch` 0.9695; identity 0.845, 8
+missed tiles) and tight-packed **0.9583** (flat — no benefit either). Root
+cause: 19 fresh-from-COCO epochs cannot re-earn the sim-to-real competence
+`touch` already has; touch3 only stayed near-gate because it *inherited* those
+weights. Two conclusions: (1) **fresh-from-base needs Colab/Kaggle free GPU per
+§5.5, NOT local MPS** — MPS crashes/throttles before a ~100-epoch fresh train
+can converge; (2) the cheaper viable lever is a *gentle* fine-tune of `touch`
+on the already-generated diluted set (`train/data/synth_touch_dilute`,
+touch-frac 0.2) — ~20 epochs, low lr, like touch3 but a smaller dose — which
+runs in ~4 h on MPS without crashing. Production stays `runs/pose/touch`;
+`touch_dilute` weights are rejected.
+
 **Accuracy math — why review is load-bearing, not optional.** Exact-tile ≈
 (per-half)². At 0.97/half → ~0.94/tile. For a 7-tile hand, P(all correct) ≈
 0.94⁷ ≈ **0.65**. So even a strong model gets a full hand perfectly only ~2 of 3
