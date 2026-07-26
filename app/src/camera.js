@@ -3,8 +3,14 @@
 // expected outcome the caller handles by falling back to file upload
 // (build-plan-v2.md §9.0 hard constraint), not an error state.
 
-export async function startCamera(videoEl) {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
+// requestCamera classifies the failure so the UI can show the right screen:
+// { stream } on success, or { error: 'denied' } when the user blocked the
+// camera (recoverable in Settings) vs { error: 'unavailable' } when it's
+// missing / busy / unsupported (the CAM-02 case). Resolution rationale below.
+export async function requestCamera(videoEl) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return { error: 'unavailable' };
+  }
   try {
     // Without explicit resolution constraints, mobile browsers commonly
     // default to a low webcam-grade stream (observed: 480x640) rather than
@@ -21,10 +27,29 @@ export async function startCamera(videoEl) {
     });
     videoEl.srcObject = stream;
     await videoEl.play();
-    return stream;
-  } catch {
-    return null; // permission denied, no camera, etc. -- all handled the same way
+    return { stream };
+  } catch (e) {
+    // NotAllowedError / SecurityError => permission; everything else
+    // (NotFoundError, NotReadableError, OverconstrainedError, ...) => hardware.
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    return { error: denied ? 'denied' : 'unavailable' };
   }
+}
+
+// Back-compat wrapper: stream or null, treating every failure the same.
+export async function startCamera(videoEl) {
+  const { stream } = await requestCamera(videoEl);
+  return stream || null;
+}
+
+// Full-frame capture for the full-bleed Tallybone viewfinder (what you see is
+// what you scan). captureFrame() below still crops to the 3:4 guide box for
+// the legacy bounded-card layout; the new capture screen uses this instead.
+export function captureFullFrame(videoEl, canvasFactory) {
+  const w = videoEl.videoWidth, h = videoEl.videoHeight;
+  const { ctx } = canvasFactory(w, h);
+  ctx.drawImage(videoEl, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h);
 }
 
 export function stopCamera(stream) {
