@@ -6,16 +6,39 @@ import { domino } from '../components/domino.js';
 import { banner } from '../components/ui.js';
 import { tallyMark } from '../brand.js';
 import { html, el } from '../dom.js';
+import { computeRectifyTransform, warpPerspective, RECT_W, RECT_H } from '../../../scanner/geometry.js';
 
 const clamp = (n) => Math.max(0, Math.min(12, n));
 const key = (t) => `${Math.min(t.a, t.b)}-${Math.max(t.a, t.b)}`;
 
-// tiles: [{ a, b, conf:'ok'|'check', bbox? }]. photoBitmap + photoW/H optional
-// (absent for manual entry). onSubmit(total), onBack().
-export function renderReview({ tiles, photoBitmap, photoW, photoH, onSubmit, onBack } = {}) {
+// Rectify a detected tile's quad into an upright landscape crop of the REAL
+// pixels (a data URL), so the player verifies against the actual tile — not a
+// re-render of the read. Returns null with no photo/corners (manual entry).
+function tileCropUrl(sourceImageData, corners) {
+  if (!sourceImageData || !corners || corners.length !== 4) return null;
+  const { H } = computeRectifyTransform(corners);
+  const rectified = warpPerspective(sourceImageData, H); // RECT_W x RECT_H, bar horizontal
+  const src = document.createElement('canvas');
+  src.width = RECT_W; src.height = RECT_H;
+  src.getContext('2d').putImageData(rectified, 0, 0);
+  // rotate 90° so it reads left-to-right (first half left, second half right)
+  const scale = 2;
+  const out = document.createElement('canvas');
+  out.width = RECT_H * scale; out.height = RECT_W * scale;
+  const ctx = out.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(out.width / 2, out.height / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.drawImage(src, -(RECT_W * scale) / 2, -(RECT_H * scale) / 2, RECT_W * scale, RECT_H * scale);
+  return out.toDataURL('image/jpeg', 0.9);
+}
+
+// tiles: [{ a, b, conf, bbox?, corners? }]. photoBitmap + sourceImageData +
+// photoW/H optional (absent for manual entry). onSubmit(total, tiles), onBack().
+export function renderReview({ tiles, photoBitmap, sourceImageData, photoW, photoH, onSubmit, onBack } = {}) {
   const items = (tiles || []).map((t, i) => ({
     id: i, a: clamp(t.a | 0), b: clamp(t.b | 0), conf: t.conf === 'check' ? 'check' : 'ok',
-    dismissed: false, bbox: t.bbox || null,
+    dismissed: false, bbox: t.bbox || null, cropUrl: tileCropUrl(sourceImageData, t.corners),
   }));
   let nextId = items.length;
 
@@ -95,17 +118,27 @@ export function renderReview({ tiles, photoBitmap, photoW, photoH, onSubmit, onB
 
   function activeCard(item, dup, check) {
     const card = el('div', 'rev__card');
-    card.style.background = dup ? 'var(--error-bg-tile,#FDEDED)' : (check ? '#FDF6E4' : 'var(--bone)');
+    card.style.background = dup ? '#FDEDED' : (check ? '#FDF6E4' : 'var(--bone)');
     card.style.border = `${dup || check ? 4 : 3}px solid ${dup ? 'var(--flare)' : (check ? 'var(--check)' : 'var(--ink)')}`;
     card.style.boxShadow = 'var(--shadow-raised)';
 
-    const main = el('div', 'rev__card-main');
-    const thumb = el('div', 'rev__thumb');
-    thumb.appendChild(domino({ a: item.a, b: item.b, size: 26, shadow: '2px 2px 0 rgba(13,0,0,0.5)' }));
-    const steppers = el('div', 'rev__steppers');
-    steppers.append(stepper(item, 'a'), el('div', 'rev__slash', '/'), stepper(item, 'b'));
-    main.append(thumb, steppers);
-    card.appendChild(main);
+    // the real rectified tile photo (or a domino render fallback for manual entry)
+    if (item.cropUrl) {
+      const img = document.createElement('img');
+      img.className = 'rev__crop';
+      img.src = item.cropUrl;
+      img.alt = `Tile reading ${item.a} / ${item.b}`;
+      card.appendChild(img);
+    } else {
+      const thumb = el('div');
+      thumb.style.cssText = 'display:flex;justify-content:center;';
+      thumb.appendChild(domino({ a: item.a, b: item.b, size: 42, vertical: false }));
+      card.appendChild(thumb);
+    }
+
+    const steprow = el('div', 'rev__steprow');
+    steprow.append(stepper(item, 'a'), el('div', 'rev__slash', '/'), stepper(item, 'b'));
+    card.appendChild(steprow);
 
     const foot = el('div', 'rev__card-foot');
     const chipVariant = dup ? 'error' : (check ? 'check' : 'ok');

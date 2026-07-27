@@ -1,8 +1,8 @@
-// app/src/main.js — Tallybone app orchestrator. Home is the entry point; the
-// Phase-1 scanner is a sub-flow reachable solo ("Just count my tiles") or
-// in-game ("Scan my tiles"). Phase-2 game state is a local single-device
-// prototype (no cross-device sync yet). Screens render themselves; this file
-// owns navigation, the camera lifecycle, and the real scan.
+// app/src/main.js — Tallybone app orchestrator. Home is the entry; the Phase-1
+// scanner is a sub-flow reachable solo or in-game. Navigation is a history-aware
+// stack: every forward move pushes a browser history entry, so the OS back-swipe
+// and the browser Back button pop screens (back-in-a-browser behavior). Phase-2
+// game state is a local single-device prototype (no cross-device sync yet).
 import './style.css';
 import './screens.css';
 import { ENABLE_UPLOAD_FALLBACK, ENABLE_CORPUS_CAPTURE } from './config.js';
@@ -26,10 +26,10 @@ const root = document.querySelector('#app');
 let stream = null;
 let currentVideo = null;
 let game = createGame();
-let scanContext = 'solo';   // where the scanner returns: 'solo' | 'ingame'
-let lastScan = null;        // { tiles, photoBitmap, photoW, photoH } for "Change a read"
+let scanContext = 'solo';   // 'solo' | 'ingame'
+let lastScan = null;        // { tiles, sourceImageData, photoBitmap, photoW, photoH }
+let scanRunId = 0;          // bumped on nav/back to invalidate an in-flight scan
 
-// scanner (models) load lazily/in-background; only the scan sub-flow needs it.
 let scannerReady = false;
 let scannerError = null;
 let scannerInitPromise = null;
@@ -44,22 +44,30 @@ function mount(node) {
   currentVideo = null;
   root.replaceChildren(node);
 }
-function youName() {
-  const y = game.players.find((p) => p.you);
-  return y ? y.name : 'You';
-}
-function removePlayer(name) {
-  const p = game.players.find((q) => q.name === name);
-  if (p) p.removed = true;
-}
-function setScore(name, total) {
-  game.scores[name] = { ...(game.scores[name] || {}), total, last: total, final: total };
-}
-function copyCode(reenter) {
+function youName() { const y = game.players.find((p) => p.you); return y ? y.name : 'You'; }
+function removePlayer(name) { const p = game.players.find((q) => q.name === name); if (p) p.removed = true; }
+function setScore(name, total) { game.scores[name] = { ...(game.scores[name] || {}), total, last: total, final: total }; }
+
+// ---------- history-aware navigation ----------
+// navStack holds "shower" functions; each mounts a screen and runs its side
+// effects. Forward = navGo (pushState), replace-in-place = navSwap (no entry),
+// back = navBack -> popstate pops the stack.
+const navStack = [];
+function paintTop() { const s = navStack[navStack.length - 1]; if (s) s(); }
+function navReset(show) { navStack.length = 0; navStack.push(show); history.replaceState({ n: 1 }, ''); show(); }
+function navGo(show) { navStack.push(show); history.pushState({ n: navStack.length }, ''); show(); }
+function navSwap(show) { navStack[navStack.length - 1] = show; show(); }
+function navBack() { history.back(); }
+window.addEventListener('popstate', () => {
+  scanRunId += 1;
+  if (navStack.length > 1) { navStack.pop(); paintTop(); } else { paintTop(); }
+});
+
+function copyCode(shower) {
   return () => {
     if (navigator.clipboard) navigator.clipboard.writeText(game.code).catch(() => {});
     game.copied = true;
-    reenter();
+    navSwap(shower);
   };
 }
 function bootNode(msg) {
@@ -74,103 +82,101 @@ function errorBoot() {
 }
 
 // ---------- Phase-2 game screens ----------
-function enterHome() {
+function showHome() {
   mount(renderHome({
-    onStartGame: enterCreate,
-    onJoin: enterJoin,
-    onSolo: () => { scanContext = 'solo'; ensureScannerThen(enterCapture); },
-    onRules: enterRules,
+    onStartGame: () => navGo(showCreate),
+    onJoin: () => navGo(showJoin),
+    onSolo: () => { scanContext = 'solo'; ensureScannerThen(() => navGo(showCapture)); },
+    onRules: () => navGo(showRules),
   }));
 }
-function enterRules() { mount(renderRules({ onBack: enterHome })); }
-function enterCreate() {
+function showRules() { mount(renderRules({ onBack: navBack })); }
+function showCreate() {
   mount(renderCreate({
     game,
-    onBack: enterHome,
+    onBack: navBack,
     onName: (v) => { game.managerName = v; },
-    onNewCode: () => { game.code = mintCode(); game.copied = false; enterCreate(); },
-    onCopy: copyCode(enterCreate),
+    onNewCode: () => { game.code = mintCode(); game.copied = false; navSwap(showCreate); },
+    onCopy: copyCode(showCreate),
     onOpen: () => {
       const y = game.players.find((p) => p.you);
       if (y && game.managerName.trim()) y.name = game.managerName.trim();
-      enterLobby();
+      navSwap(showLobby);
     },
   }));
 }
-function enterJoin() {
+function showJoin() {
   mount(renderJoin({
     game,
-    onBack: enterHome,
+    onBack: navBack,
     onJoin: (name) => {
       const y = game.players.find((p) => p.you);
       if (y && name) y.name = name;
-      enterLobby();
+      navSwap(showLobby);
     },
   }));
 }
-function enterLobby() {
+function showLobby() {
   mount(renderLobby({
     game,
-    onBack: enterHome,
-    onStartRound: enterRound,
-    onCopy: copyCode(enterLobby),
-    onRemove: (name) => { removePlayer(name); enterLobby(); },
+    onBack: navBack,
+    onStartRound: () => navGo(showRound),
+    onCopy: copyCode(showLobby),
+    onRemove: (name) => { removePlayer(name); navSwap(showLobby); },
   }));
 }
-function enterRound() {
+function showRound() {
   mount(renderRound({
     game,
-    onBack: enterLobby,
-    onScan: () => { scanContext = 'ingame'; ensureScannerThen(enterCapture); },
-    onWin: () => { setScore(youName(), 0); enterStandings(); },
-    onScores: enterStandings,
+    onBack: navBack,
+    onScan: () => { scanContext = 'ingame'; ensureScannerThen(() => navGo(showCapture)); },
+    onWin: () => { setScore(youName(), 0); navGo(showStandings); },
+    onScores: () => navGo(showStandings),
   }));
 }
-function enterGameSubmit(tiles) {
-  mount(renderSubmit({
-    game, tiles,
-    onBack: enterRound,
-    onChangeRead: () => {
-      if (lastScan) enterReview(lastScan.tiles, lastScan.photoBitmap, lastScan.photoW, lastScan.photoH);
-      else enterRound();
-    },
-    onTurnIn: (total) => { setScore(youName(), total); enterStandings(); },
-  }));
-}
-function enterStandings() {
-  mount(renderStandings({
-    game,
-    onBack: enterRound,
-    onManager: enterManager,
-    onStartNext: () => enterPickDouble(enterStandings),
-    onDetail: () => enterGameSubmit(lastScan ? lastScan.tiles : null),
-  }));
-}
-function enterManager() {
-  mount(renderManager({
-    game,
-    onBack: enterStandings,
-    onStartNext: () => enterPickDouble(enterManager),
-    onReopen: enterRound,
-    onRemove: (name) => { removePlayer(name); enterManager(); },
-    onCallGame: enterOver,
-  }));
-}
-// Manager picks the next round's starting double (defaults to the step-down).
-function enterPickDouble(returnTo) {
+function showPickDouble() {
   mount(renderPickDouble({
     game,
     suggested: suggestedNextDouble(game),
-    onBack: returnTo,
-    onConfirm: (d) => { game.currentDouble = d; game.roundNum += 1; enterRound(); },
+    onBack: navBack,
+    onConfirm: (d) => { game.currentDouble = d; game.roundNum += 1; navSwap(showRound); },
   }));
 }
-function enterOver() {
+function showStandings() {
+  mount(renderStandings({
+    game,
+    onBack: navBack,
+    onManager: () => navGo(showManager),
+    onStartNext: () => navGo(showPickDouble),
+    onDetail: () => navGo(makeShowGameSubmit(lastScan ? lastScan.tiles : null)),
+  }));
+}
+function showManager() {
+  mount(renderManager({
+    game,
+    onBack: navBack,
+    onStartNext: () => navGo(showPickDouble),
+    onReopen: () => navGo(showRound),
+    onRemove: (name) => { removePlayer(name); navSwap(showManager); },
+    onCallGame: () => navGo(showOver),
+  }));
+}
+function showOver() {
   mount(renderOver({
     game,
-    onRunItBack: () => { game.roundNum = 1; game.currentDouble = 12; enterLobby(); },
-    onHome: () => { game = createGame(); enterHome(); },
+    onRunItBack: () => { game.roundNum = 1; game.currentDouble = 12; navReset(showLobby); },
+    onHome: () => { game = createGame(); navReset(showHome); },
   }));
+}
+function makeShowGameSubmit(tiles) {
+  return function showGameSubmit() {
+    mount(renderSubmit({
+      game, tiles,
+      onBack: navBack,
+      onChangeRead: () => { if (lastScan) navGo(makeShowReview(lastScan)); else navBack(); },
+      onTurnIn: (total) => { setScore(youName(), total); navGo(showStandings); },
+    }));
+  };
 }
 
 // ---------- Phase-1 scanner sub-flow ----------
@@ -188,73 +194,86 @@ function ensureScannerThen(cb) {
   mount(bootNode('WARMING UP…'));
   startScannerInit().then(cb).catch(() => mount(errorBoot()));
 }
-
-async function enterCapture() {
+function showCapture() {
   const cap = renderCapture({
     onShutter: doScan,
     onUpload: ENABLE_UPLOAD_FALLBACK ? doUpload : null,
-    onBack: scanContext === 'ingame' ? enterRound : enterHome,
+    onBack: navBack,
   });
   mount(cap.el);
   currentVideo = cap.video;
-  const res = await requestCamera(cap.video);
-  if (res.stream) stream = res.stream;
-  else if (res.error === 'denied') enterDenied();
-  else enterUnavailable();
+  requestCamera(cap.video).then((res) => {
+    if (res.stream) stream = res.stream;
+    else if (res.error === 'denied') navSwap(showDenied);
+    else navSwap(showUnavailable);
+  });
 }
-async function doScan() {
+function doScan() {
   if (!currentVideo || !currentVideo.videoWidth) return;
-  await runScan(captureFullFrame(currentVideo, canvasFactory));
+  navGo(makeShowScanning(captureFullFrame(currentVideo, canvasFactory)));
 }
-async function doUpload(file) {
+function doUpload(file) {
   if (!file) return;
-  await runScan(await fileToImageData(file, canvasFactory));
+  fileToImageData(file, canvasFactory).then((imageData) => navGo(makeShowScanning(imageData)));
 }
-async function runScan(imageData) {
-  const scanning = renderScanning({ onCancel: enterCapture });
-  mount(scanning.el);
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  let results;
-  try {
-    results = await scanWithProgress(imageData, canvasFactory, (m) => scanning.setStatus(m));
-  } catch (err) {
-    console.error('scan failed', err);
-    enterEmpty();
-    return;
-  }
-  if (!results || results.length === 0) { enterEmpty(); return; }
-  const bitmap = await createImageBitmap(imageData);
-  const tiles = results.map((r) => ({
-    a: r.predicted.first,
-    b: r.predicted.second,
-    conf: (r.predicted.confidence ?? 1) >= CONFIDENCE_OK ? 'ok' : 'check',
-    bbox: r.bbox,
-  }));
-  enterReview(tiles, bitmap, imageData.width, imageData.height);
+function makeShowScanning(imageData) {
+  return function showScanning() {
+    const myRun = ++scanRunId;
+    const scanning = renderScanning({ onCancel: navBack });
+    mount(scanning.el);
+    (async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      let results;
+      try {
+        results = await scanWithProgress(imageData, canvasFactory, (m) => scanning.setStatus(m));
+      } catch (err) {
+        console.error('scan failed', err);
+        if (myRun === scanRunId) navSwap(showEmpty);
+        return;
+      }
+      if (myRun !== scanRunId) return; // navigated away mid-scan
+      if (!results || results.length === 0) { navSwap(showEmpty); return; }
+      const bitmap = await createImageBitmap(imageData);
+      if (myRun !== scanRunId) return;
+      const tiles = results.map((r) => ({
+        a: r.predicted.first, b: r.predicted.second,
+        conf: (r.predicted.confidence ?? 1) >= CONFIDENCE_OK ? 'ok' : 'check',
+        bbox: r.bbox, corners: r.corners,
+      }));
+      lastScan = { tiles, sourceImageData: imageData, photoBitmap: bitmap, photoW: imageData.width, photoH: imageData.height };
+      navSwap(makeShowReview(lastScan));
+    })();
+  };
 }
-function enterReview(tiles, photoBitmap, photoW, photoH) {
-  lastScan = { tiles, photoBitmap, photoW, photoH };
-  mount(renderReview({
-    tiles, photoBitmap, photoW, photoH,
-    onBack: enterCapture,
-    onSubmit: (total, corrected) => {
-      if (ENABLE_CORPUS_CAPTURE) { /* TODO: post corrected payload to /api/handscan */ }
-      if (scanContext === 'ingame') enterGameSubmit(corrected);
-      else enterSubmitted(total);
-    },
-  }));
+function makeShowReview(scan) {
+  return function showReview() {
+    mount(renderReview({
+      tiles: scan.tiles,
+      photoBitmap: scan.photoBitmap,
+      sourceImageData: scan.sourceImageData,
+      photoW: scan.photoW, photoH: scan.photoH,
+      onBack: navBack,
+      onSubmit: (total, corrected) => {
+        if (ENABLE_CORPUS_CAPTURE) { /* TODO: post corrected payload to /api/handscan */ }
+        if (scanContext === 'ingame') navGo(makeShowGameSubmit(corrected));
+        else navGo(makeShowSubmitted(total));
+      },
+    }));
+  };
 }
-function enterSubmitted(total) {
-  mount(renderSubmitted({ total, onScanAnother: enterCapture }));
+function makeShowSubmitted(total) {
+  return function showSubmitted() {
+    mount(renderSubmitted({ total, onScanAnother: () => navGo(showCapture) }));
+  };
 }
-// Manual entry: the review UI seeded with one blank tile.
-function enterManual() {
-  enterReview([{ a: 0, b: 0, conf: 'ok' }], null, 0, 0);
+// Manual entry: review seeded with one blank tile (domino fallback, no crop).
+function showManual() {
+  navGo(makeShowReview({ tiles: [{ a: 0, b: 0, conf: 'ok' }], sourceImageData: null, photoBitmap: null, photoW: 0, photoH: 0 }));
 }
-function enterDenied() { mount(renderDenied({ onRetry: enterCapture, onOpenSettings: enterCapture })); }
-function enterUnavailable() { mount(renderUnavailable({ onRetry: enterCapture, onManual: enterManual })); }
-function enterEmpty() { mount(renderEmpty({ onRetry: enterCapture, onManual: enterManual })); }
+function showDenied() { mount(renderDenied({ onRetry: () => navSwap(showCapture), onOpenSettings: () => navSwap(showCapture) })); }
+function showUnavailable() { mount(renderUnavailable({ onRetry: () => navSwap(showCapture), onManual: showManual })); }
+function showEmpty() { mount(renderEmpty({ onRetry: () => navSwap(showCapture), onManual: showManual })); }
 
 // ---------- start ----------
 startScannerInit().catch(() => {}); // warm the models in the background
-enterHome();
+navReset(showHome);
